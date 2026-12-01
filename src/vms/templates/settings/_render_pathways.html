@@ -1,69 +1,44 @@
-{% from "settings/_3dmoljs.html" import cluster_3dmol %}
 {% from "ui/_cluster_label.html" import cluster_label %}
 
 {% macro cluster_diagram(cluster) %}
-    <div class="min-w-0" x-show="current_cluster == {{ cluster.id }}">
-        <div
-            class="flex flex-col items-center"
-            x-data="{ current_image: null }"
-        >
-            <select x-model.fill="current_image" class="mt-1 block mt-1 rounded-md border border-black p-1">
-                {% if cluster.ase_xyz %}
-                    <option value="ase_xyz">ASE XYZ</option>
-                {% endif %}
-                {% if cluster.ase_cube %}
-                    <option value="ase_cube">ASE CUBE</option>
-                {% endif %}
-                {% if cluster.rd_molblock %}
-                    <option value="rd_molblock">RDKit 3D</option>
-                {% endif %}
-                {% if cluster.rd_png %}
-                    <option value="rd_png">RDKit PNG</option>
-                {% endif %}
-                {% if cluster.rd_svg %}
-                    <option value="rd_svg">RDKit SVG</option>
-                {% endif %}
-                {% if cluster.rd_svgacs %}
-                    <option value="rd_svgacs">RDKit SVG ACS</option>
-                {% endif %}
-            </select>
-            {% if cluster.ase_xyz %}
-                <div x-show="current_image == 'ase_xyz'" name="ase_xyz" class="relative w-full max-w-[416px] p-2 bg-white border border-black">
-                    {{ cluster_3dmol(cluster.ase_xyz, "xyz", 400, 400, "viewer-xyz-}" + cluster.id|string ) }}
+    {% set diagrams = [('3D', cluster.rd_molblock), ('2D', cluster.rd_svg), ('ACS', cluster.rd_svgacs)]|selectattr(1)|list %}
+    {% if diagrams %}
+        <div class="mb-2" x-data="{ diagramMode: '{{ diagrams[0][0] }}' }">
+            <div class="relative mx-auto aspect-square w-full max-w-[400px] border border-gray-300 bg-white" x-show="showDiagram">
+                <div class="absolute top-1 right-1 z-10 flex overflow-hidden rounded border border-gray-300 bg-white text-xs font-semibold"
+                     role="group" aria-label="Diagram controls">
+                    {% for mode, _ in diagrams %}
+                        <button type="button" class="min-h-7 border-r border-gray-300 px-2 hover:bg-gray-100 aria-pressed:bg-blue-700 aria-pressed:text-white"
+                                @click="diagramMode = '{{ mode }}'" :aria-pressed="diagramMode === '{{ mode }}'">{{ mode }}</button>
+                    {% endfor %}
+                    <button type="button" class="inline-flex min-h-7 items-center px-2 hover:bg-gray-100"
+                            aria-label="Hide diagram" x-ref="hideDiagram"
+                            @click="showDiagram = false; $nextTick(() => $refs.showDiagram.focus())">
+                        <svg class="size-3" aria-hidden="true"><use href="#fa-xmark"></use></svg>
+                    </button>
                 </div>
-            {% endif %}
-            {% if cluster.ase_cube %}
-                <div x-show="current_image == 'ase_cube'" name="ase_cube" class="relative w-full max-w-[416px] p-2 bg-white border border-black">
-                    {{ cluster_3dmol(cluster.ase_cube, "cube", 400, 400, "viewer-cube-" + cluster.id|string) }}
-                </div>
-            {% endif %}
-            {% if cluster.rd_molblock %}
-                <div x-show="current_image == 'rd_molblock'" name="rd_molblock" class="relative w-full max-w-[416px] p-2 bg-white border border-black">
-                    {{ cluster_3dmol(cluster.rd_molblock, "sdf", 400, 400, "viewer-rdkit-" + cluster.id|string) }}
-                </div>
-            {% endif %}
-            {% if cluster.rd_png %}
-                <div x-show="current_image == 'rd_png'" name="rd_png" class="relative max-w-full p-2 bg-white border border-black [&_svg]:max-w-full">
-                    {{ cluster.rd_png|safe }}
-                </div>
-            {% endif %}
-            {% if cluster.rd_svg %}
-                <div x-show="current_image == 'rd_svg'" name="rd_svg" class="relative max-w-full p-2 bg-white border border-black [&_svg]:max-w-full">
-                    {{ cluster.rd_svg|safe }}
-                </div>
-            {% endif %}
-            {% if cluster.rd_svgacs %}
-                <div x-show="current_image == 'rd_svgacs'" name="rd_svgacs" class="relative max-w-full p-2 bg-white border border-black [&_svg]:max-w-full">
-                    {{ cluster.rd_svgacs|safe }}
-                </div>
-            {% endif %}
+                {% for mode, diagram in diagrams %}
+                    <div class="absolute inset-x-0 top-9 bottom-0 [&>svg]:block [&>svg]:size-full" x-show="diagramMode === '{{ mode }}'">
+                        {% if mode == '3D' %}
+                            <div id="viewer-rdkit-{{ cluster.id }}" class="relative size-full"
+                                 x-data="moleculeViewer" data-molblock='{{ diagram|tojson }}'></div>
+                        {% else %}
+                            {{ diagram|safe }}
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+            <button type="button" class="mx-auto block rounded px-2 py-1 text-xs text-blue-700 hover:underline"
+                    x-show="!showDiagram" x-ref="showDiagram"
+                    @click="showDiagram = true; $nextTick(() => $refs.hideDiagram.focus())">Show diagram</button>
         </div>
-    </div>
+    {% endif %}
 {% endmacro %}
 
 {% macro cluster_details(cluster) %}
     <div class="min-w-0" x-show="current_cluster == {{ cluster.id }}">
         <h3 class="mb-2 text-lg font-medium">{{ cluster_label(cluster.display|default(cluster.common_name)) }}</h3>
+        {{ cluster_diagram(cluster) }}
         {% if cluster.conversion_error %}
             <p class="mb-2 text-sm text-amber-800">Some values are missing due to an error converting from ase to rdkit. {{ cluster.conversion_error }}</p>
         {% endif %}
@@ -123,7 +98,7 @@
     {% set label = cluster_labels[id]|default(name) %}
     <span class="relative inline-flex cursor-pointer items-center rounded-lg px-1.5 py-0.5{% if choices %} pr-6 focus-within:ring-1 focus-within:ring-blue-400{% endif %}"
           @mouseenter="active_cluster = {{ id }}" @mouseleave="active_cluster = null"
-          @click="if ($event.target.tagName !== 'SELECT') current_cluster = {{ id }}"
+          @click="if ($event.target.tagName !== 'SELECT') selectCluster({{ id }})"
           :class="active_cluster == {{ id }} ? 'ring-1 ring-blue-400' : (current_cluster == {{ id }} ? 'ring-1 ring-gray-400' : '')">
         <button type="button" class="absolute inset-0 rounded-lg focus-visible:outline-2{% if choices %} pointer-events-none{% endif %}"
                 aria-label="Inspect {{ label.text|default(name) }}"></button>
@@ -162,7 +137,14 @@
     <div class="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,0.9fr)]"
         x-data="{
             current_cluster: {{ primary_cluster[0] }},
-            active_cluster: null
+            active_cluster: null,
+            active_view: 'spectrogram',
+            selectCluster(id) {
+                if (this.current_cluster !== id) {
+                    this.current_cluster = id;
+                    this.active_view = 'details';
+                }
+            }
         }">
         <div class="order-2 min-w-0 lg:order-1 xl:col-start-2 xl:row-start-1 xl:w-fit xl:max-w-full xl:justify-self-center">
             <div class="flex flex-wrap items-center gap-2 border-b border-gray-200 py-3">
@@ -223,31 +205,20 @@
             {% endfor %}
             </div>
         </div>
-        <div class="sticky top-0 z-20 order-1 flex h-[min(50dvh,24rem)] min-w-0 flex-col border border-gray-300 bg-white lg:top-4 lg:order-2 lg:h-auto lg:self-start lg:border-0 xl:contents"
-            x-data="{ active_view: 'spectrogram', info_view: 'diagram' }">
+        <div class="sticky top-0 z-20 order-1 flex h-[min(50dvh,24rem)] min-w-0 flex-col border border-gray-300 bg-white lg:top-4 lg:order-2 lg:h-auto lg:self-start lg:border-0 xl:contents">
             <div class="flex shrink-0 border-b border-gray-200 xl:hidden" role="tablist" aria-label="Cluster views">
                 <button type="button" class="flex-1 p-2 text-sm" role="tab" aria-controls="mass-spectrogram" @click="active_view = 'spectrogram'" :aria-selected="active_view == 'spectrogram'" :class="active_view == 'spectrogram' ? 'border-b-2 border-blue-700 font-semibold' : ''">Spectrogram</button>
-                <button type="button" class="flex-1 p-2 text-sm" role="tab" aria-controls="species-diagram-panel" @click="active_view = 'diagram'; info_view = 'diagram'" :aria-selected="active_view == 'diagram'" :class="active_view == 'diagram' ? 'border-b-2 border-blue-700 font-semibold' : ''">Diagram</button>
-                <button type="button" class="flex-1 p-2 text-sm" role="tab" aria-controls="species-details-panel" @click="active_view = 'details'; info_view = 'details'" :aria-selected="active_view == 'details'" :class="active_view == 'details' ? 'border-b-2 border-blue-700 font-semibold' : ''">Details</button>
+                <button type="button" class="flex-1 p-2 text-sm" role="tab" aria-controls="species-details-panel" @click="active_view = 'details'" :aria-selected="active_view == 'details'" :class="active_view == 'details' ? 'border-b-2 border-blue-700 font-semibold' : ''">Details</button>
             </div>
             <div id="mass-spectrogram" class="min-h-0 min-w-0 flex-1 items-center justify-center overflow-auto p-2 lg:overflow-visible lg:border lg:border-gray-300 lg:bg-white xl:sticky xl:top-4 xl:self-start xl:col-start-1 xl:row-start-1 [&_svg]:block [&_svg]:h-auto [&_svg]:max-h-full [&_svg]:w-full" role="tabpanel" aria-label="Spectrogram" :class="active_view == 'spectrogram' ? 'flex' : 'hidden xl:flex'">
                 {{ mass_spectrogram|safe }}
             </div>
-            <div class="min-h-0 min-w-0 flex-1 flex-col lg:flex-none xl:sticky xl:top-4 xl:self-start xl:col-start-3 xl:row-start-1" :class="active_view == 'spectrogram' ? 'hidden xl:flex' : 'flex'">
-                <div class="hidden shrink-0 border-b border-gray-200 xl:flex" role="tablist" aria-label="Selected species">
-                    <button type="button" class="flex-1 p-2 text-sm" role="tab" aria-controls="species-diagram-panel" @click="info_view = 'diagram'" :aria-selected="info_view == 'diagram'" :class="info_view == 'diagram' ? 'border-b-2 border-blue-700 font-semibold' : ''">Diagram</button>
-                    <button type="button" class="flex-1 p-2 text-sm" role="tab" aria-controls="species-details-panel" @click="info_view = 'details'" :aria-selected="info_view == 'details'" :class="info_view == 'details' ? 'border-b-2 border-blue-700 font-semibold' : ''">Details</button>
-                </div>
-                <div id="species-diagram-panel" class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 lg:overflow-visible lg:border lg:border-gray-300 lg:bg-white" role="tabpanel" aria-label="Diagram" x-show="info_view == 'diagram'">
-                    {% for cluster in clusters %}
-                        {{ cluster_diagram(cluster) }}
-                    {% endfor %}
-                </div>
-                <div id="species-details-panel" class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 lg:overflow-visible lg:border lg:border-gray-300 lg:bg-white" role="tabpanel" aria-label="Details" x-show="info_view == 'details'">
-                    {% for cluster in clusters %}
-                        {{ cluster_details(cluster) }}
-                    {% endfor %}
-                </div>
+            <div id="species-details-panel" class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-2 lg:overflow-visible lg:border lg:border-gray-300 lg:bg-white xl:sticky xl:top-4 xl:col-start-3 xl:row-start-1 xl:block xl:self-start"
+                 role="tabpanel" aria-label="Details" x-data="{ showDiagram: true }"
+                 :class="active_view == 'details' ? 'block' : 'hidden'">
+                {% for cluster in clusters %}
+                    {{ cluster_details(cluster) }}
+                {% endfor %}
             </div>
         </div>
     </div>

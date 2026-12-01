@@ -167,7 +167,7 @@ def hypothetical_spectrogram(cluster_ids, masses, max_mass=None):
     if max_mass is None:
         max_mass = (
             get_connection()
-            .db.sql("select max(atomic_mass) from cluster")
+            .db.sql("SELECT max(atomic_mass) FROM cluster WHERE charge <> 0")
             .fetchone()[0]
         )
     spectrogram = hv.Spikes(
@@ -284,7 +284,9 @@ def pathways_context(form, cluster_id, *, submitted=False, details=True):
     for pathway in pathways:
         if pathway["form"].enabled.data:
             plotted_clusters.update((pathway["product1"][0], pathway["product2"][0]))
-    plot_df = cluster_df[cluster_df["id"].isin(plotted_clusters)]
+    plot_df = cluster_df[
+        cluster_df["id"].isin(plotted_clusters) & cluster_df["charge"].fillna(0).ne(0)
+    ]
     return dict(
         pathways=pathways,
         pathway_groups=groups,
@@ -397,7 +399,7 @@ async def hypothetical_spectrogram_fragment(request):
     cluster_infos = (
         get_connection()
         .db.execute(
-            "SELECT id, atomic_mass FROM cluster WHERE id IN ("
+            "SELECT id, atomic_mass FROM cluster WHERE charge <> 0 AND id IN ("
             "SELECT ? UNION SELECT unnest([product1_id, product2_id]) "
             "FROM pathway WHERE cluster_id = ? AND id = ANY(?)) ORDER BY id",
             [cluster_id, cluster_id, pathway_ids],

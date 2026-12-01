@@ -53,7 +53,7 @@ def test_prepared_structures_supply_the_3d_molblock(
         cluster = {"ase_mol_id": ase_id, "charge": -1}
         cluster_info.enrich_cluster(cluster_database, cluster)
         assert cluster["has_rdkit"]
-        assert cluster["rd_png"] and cluster["rd_svg"]
+        assert cluster["rd_svg"]
         molecule = Chem.MolFromMolBlock(cluster["rd_molblock"], removeHs=False)
         assert Chem.GetFormalCharge(molecule) == -1
         assert molecule.GetNumBonds() == bonds
@@ -129,19 +129,27 @@ def test_rdkit_3d_viewer_loads_the_legacy_cluster_geometry(page, cluster_databas
     cluster_info.enrich_cluster(cluster_database, cluster)
     template = templates.env.get_template("settings/_render_pathways.html")
     diagram = template.make_module({"primary_cluster": None}).cluster_diagram(cluster)
-    bundle = Path(__file__).resolve().parents[1] / "src/vms/static/index.js"
-    page.route("http://testserver/index.js", lambda route: route.fulfill(path=bundle))
+    static = Path(__file__).resolve().parents[1] / "src/vms/static"
+    page.route(
+        "http://testserver/index.js",
+        lambda route: route.fulfill(path=static / "index.js"),
+    )
+    page.route(
+        "http://testserver/index.css",
+        lambda route: route.fulfill(path=static / "index.css"),
+    )
     page.route(
         "http://testserver/",
         lambda route: route.fulfill(
-            body=f"""<!doctype html><body>
-                <script src="/index.js"></script>
-                <div x-data="{{ current_cluster: 1 }}">{diagram}</div>
+            body=f"""<!doctype html><html><head>
+                <link rel="stylesheet" href="/index.css">
+                <script src="/index.js" defer></script>
+                </head><body>
+                <div x-data="{{ showDiagram: true }}">{diagram}</div>
                 </body>""",
         ),
     )
     page.goto("http://testserver/")
-    page.get_by_role("combobox").select_option(label="RDKit 3D")
     canvas = page.locator("#viewer-rdkit-1 canvas")
     expect(canvas).to_be_visible()
     atoms = canvas.evaluate(
@@ -152,3 +160,16 @@ def test_rdkit_3d_viewer_loads_the_legacy_cluster_geometry(page, cluster_databas
         atoms,
         [[0, 0, 3, 3], [1.24, 0, 3, 1], [-0.62, 1.07, 3, 1], [-0.62, -1.07, 3, 1]],
     )
+    diagram_svg = page.locator('[x-show^="diagramMode"] > svg:visible')
+    page.get_by_role("button", name="2D", exact=True).click()
+    expect(canvas).to_be_hidden()
+    svg_size = diagram_svg.bounding_box()
+    assert svg_size["width"] > 0
+    page.get_by_role("button", name="ACS", exact=True).click()
+    assert diagram_svg.bounding_box() == svg_size
+    page.get_by_role("button", name="Hide diagram").click()
+    expect(diagram_svg).to_be_hidden()
+    page.get_by_role("button", name="Show diagram").click()
+    expect(diagram_svg).to_be_visible()
+    page.get_by_role("button", name="3D", exact=True).click()
+    expect(canvas).to_be_visible()

@@ -5,7 +5,7 @@ export default (active, enabled) => ({
 
     chooseProduct(select) {
         if (this.current_cluster === Number(select.dataset.productId)) {
-            this.current_cluster = Number(select.selectedOptions[0].dataset.productId);
+            this.selectCluster(Number(select.selectedOptions[0].dataset.productId));
         }
         this.active_cluster = null;
         this.chooseVariant(select.value, this.enabled > 0);

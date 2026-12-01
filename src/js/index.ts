@@ -2,7 +2,7 @@ import AlpineModule from 'alpinejs'
 import HtmxModule from 'htmx.org'
 import 'htmx-ext-sse'
 import '@rcarls/rc-range-slider/define';
-import $3DmolModule from '3dmol';
+import $3Dmol from '3dmol';
 import {UnitSystem as UnitSystemCls} from './unitsystem.ts';
 import clusterpicker from './clusterpicker.js';
 import pathwaygroup from './pathwaygroup.js';
@@ -14,12 +14,10 @@ import './svg-focus.ts';
 declare global {
   var Alpine: typeof AlpineModule;
   var htmx: typeof HtmxModule;
-  var $3Dmol: typeof $3DmolModule;
   var UnitSystem: typeof UnitSystemCls;
 }
 
 window.htmx = HtmxModule;
-window.$3Dmol = $3DmolModule;
 window.UnitSystem = UnitSystemCls;
 
 AlpineModule.data('quantityinput', quantityinput);
@@ -27,6 +25,27 @@ AlpineModule.data('clusterPicker', clusterpicker);
 AlpineModule.data('pathwayGroup', pathwaygroup);
 AlpineModule.data('settingsForm', settingsform);
 AlpineModule.data('unitswitcher', unitswitcher);
+AlpineModule.data('moleculeViewer', () => ({
+  observer: null as ResizeObserver | null,
+  init() {
+    const element = this.$el as HTMLDivElement;
+    // The viewer needs a nonzero canvas when the diagram first becomes visible.
+    this.observer = new ResizeObserver(([entry], observer) => {
+      if (!entry.contentRect.width || !entry.contentRect.height) return;
+      observer.disconnect();
+      const viewer = $3Dmol.createViewer(element, { backgroundColor: 'white' });
+      viewer.addModel(JSON.parse(element.dataset.molblock!), 'sdf');
+      viewer.setStyle({}, { stick: {} });
+      viewer.setStyle({ bonds: 0 }, { sphere: { scale: 0.3 } });
+      viewer.zoomTo();
+      viewer.render();
+    });
+    this.observer.observe(element);
+  },
+  destroy() {
+    this.observer?.disconnect();
+  },
+}));
 AlpineModule.data('resultFrame', () => ({
   observer: null as ResizeObserver | null,
   observe() {

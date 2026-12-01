@@ -14,7 +14,13 @@ from starlette.routing import Route
 from starlette.testclient import TestClient
 from wtforms import FormField, SelectField
 
-from vms.app import app, instrument_fragment, pathways_context, templates
+from vms.app import (
+    app,
+    hypothetical_spectrogram_fragment,
+    instrument_fragment,
+    pathways_context,
+    templates,
+)
 from vms.cluster_info import cluster_display
 from vms.db import current_db
 from vms.forms import (
@@ -327,11 +333,14 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
     expect(page.locator("#cluster")).to_have_value("2")
 
 
-def test_grouped_pathway_variants_keep_separate_form_records(page, form, cluster_db):
+def test_grouped_pathway_variants_keep_separate_form_records(
+    page, form, cluster_db, monkeypatch
+):
     cluster_db.db.execute("""
         UPDATE cluster SET common_name = CASE id WHEN 1 THEN '1A_2SA_negative'
             WHEN 3 THEN '1A_1SA_negative' WHEN 4 THEN '1SA_neutral'
             ELSE common_name END;
+        UPDATE cluster SET charge = 0 WHERE id = 4;
         INSERT INTO cluster (id, common_name, atomic_mass, electronic_energy, charge)
             VALUES (6, '1SA_withoutSymmetry_neutral', 20, -0.9, 0),
                    (7, '1A_1SA_qh_negative', 10, -0.9, -1);
@@ -340,6 +349,17 @@ def test_grouped_pathway_variants_keep_separate_form_records(page, form, cluster
     context = pathways_context(form, 1)
     assert [len(group["variants"]) for group in context["pathway_groups"]] == [4, 1]
     enabled_ids = []
+    monkeypatch.setattr("vms.app.SettingsForm", ExampleSettingsForm)
+    preview_client = TestClient(
+        Starlette(
+            routes=[
+                Route(
+                    "/fragments/hypothetical-spectrogram",
+                    hypothetical_spectrogram_fragment,
+                )
+            ]
+        )
+    )
 
     def preview(route):
         data = dict(parse_qsl(route.request.url.split("?", 1)[1]))
@@ -350,10 +370,26 @@ def test_grouped_pathway_variants_keep_separate_form_records(page, form, cluster
                 if name.endswith("-enabled")
             }
         )
-        route.fulfill(body="Updated preview")
+        token = current_db.set(cluster_db)
+        try:
+            response = preview_client.get(route.request.url)
+        finally:
+            current_db.reset(token)
+        assert response.status_code == 200
+        route.fulfill(body=response.text)
 
+    page.set_viewport_size({"width": 1000, "height": 900})
     page.route("http://testserver/fragments/hypothetical-spectrogram?*", preview)
     load(page, form, "fragmentationpathways", **context)
+    spectrogram = page.get_by_role("tab", name="Spectrogram")
+    details = page.get_by_role("tab", name="Details")
+    peaks = page.locator("#mass-spectrogram [id^='spectrogram-line-cluster-']")
+    expect(peaks).to_have_count(2)
+    expect(page.locator("#spectrogram-line-cluster-4")).to_have_count(0)
+    expect(spectrogram).to_have_attribute("aria-selected", "true")
+    parent = page.get_by_role("button", name=re.compile("^Inspect ")).first
+    parent.click(position={"x": 2, "y": 2})
+    expect(spectrogram).to_have_attribute("aria-selected", "true")
     groups = page.locator("[data-pathway-group]")
     expect(groups).to_have_count(2)
     boxes = page.locator("[data-pathway-reaction]").all()
@@ -369,16 +405,26 @@ def test_grouped_pathway_variants_keep_separate_form_records(page, form, cluster
     expect(neutral.locator("option")).to_have_text(["Standard", "Without symmetry"])
     expect(ion.locator("option")).to_have_text(["Standard", "qh"])
     group.get_by_role("button", name="H₂SO₄", exact=True).last.click()
+    expect(details).to_have_attribute("aria-selected", "true")
+    expect(
+        page.get_by_role("tabpanel", name="Details").get_by_role(
+            "button", name="H₂SO₄", exact=True
+        )
+    ).to_be_visible()
     assert (
         page.locator("[data-pathway-group]").first.evaluate(
             "el => Alpine.$data(el).current_cluster"
         )
         == 4
     )
+    spectrogram.click()
     neutral.click(position={"x": 2, "y": 2})
     expect(neutral).to_be_focused()
     with page.expect_response("**/fragments/hypothetical-spectrogram?*"):
         neutral.select_option(label="Without symmetry")
+    expect(details).to_have_attribute("aria-selected", "true")
+    expect(peaks).to_have_count(2)
+    expect(page.locator("#spectrogram-line-cluster-6")).to_have_count(0)
     expect(neutral).to_have_value("13")
     assert group.evaluate("el => Alpine.$data(el).current_cluster") == 6
     expect(ion.locator("option:checked")).to_have_text("Standard")
@@ -389,10 +435,19 @@ def test_grouped_pathway_variants_keep_separate_form_records(page, form, cluster
         ion.select_option(label="qh")
     expect(neutral.locator("option:checked")).to_have_text("Without symmetry")
     expect(ion).to_have_value("15")
+    expect(page.locator("#spectrogram-line-cluster-7")).to_have_count(1)
     assert enabled_ids[-1] == {11, 15}
     with page.expect_response("**/fragments/hypothetical-spectrogram?*"):
         group.get_by_role("checkbox").uncheck()
     assert enabled_ids[-1] == {11}
+    expect(page.locator("#spectrogram-line-cluster-7")).to_have_count(0)
+    spectrogram.click()
+    parent.click(position={"x": 2, "y": 2})
+    expect(details).to_have_attribute("aria-selected", "true")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    expect(page.get_by_role("tablist", name="Cluster views")).to_be_hidden()
+    expect(page.locator("#mass-spectrogram")).to_be_visible()
+    expect(page.get_by_role("tabpanel", name="Details")).to_be_visible()
     data = page.locator("form").evaluate("el => Array.from(new FormData(el))")
     restored = ExampleSettingsForm(form._request, formdata=FormData(data))
     restored_group = pathways_context(restored, 1, submitted=True)["pathway_groups"][0]
