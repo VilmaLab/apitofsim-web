@@ -118,7 +118,7 @@ can be found on
                                 {{ tooltip(form.cluster.description, form.cluster.id ~ '-tooltip', form.cluster.label.text, small=True) }}
                             {% endif %}
                         </div>
-                        {{ form.cluster(class_="w-full min-w-0 max-w-md rounded-md border border-black p-2", hx_get="/fragments/pathways", hx_target="#pathways-target", hx_indicator="#cluster-loading", **{'@change': 'clusterSelected = $event.target.selectedIndex > 0; clusterChanged()'}) }}
+                        {% include "settings/_cluster_picker.html" %}
                         <span id="cluster-loading" class="htmx-indicator hidden [&.htmx-request]:block" role="status">
                             {{ spinner() }}
                             <span class="sr-only">Loading cluster...</span>

@@ -1,3 +1,5 @@
+{% from "ui/_cluster_label.html" import cluster_label %}
+
 <div id="job-list" {% if active %}hx-get="/jobs/list" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
     {% if jobs %}
     <ul class="space-y-4">
@@ -5,7 +7,7 @@
         {% set deleted = job.result_missing or job.sidecar_missing %}
         <li class="rounded-lg border border-gray-200 p-4 flex flex-wrap items-center justify-between gap-4{% if deleted %} opacity-50{% endif %}">
             <div>
-                <h2 class="text-lg font-semibold">{{ job.cluster_label }}</h2>
+                <h2 class="text-lg font-semibold">{{ cluster_label(job.cluster_display|default(job.cluster_label)) }}</h2>
                 <p class="text-sm text-gray-600">Submitted <time datetime="{{ job.submitted_at }}" x-data x-text="new Date($el.dateTime).toLocaleString()">{{ job.submitted_at }}</time></p>
                 <p>
                     {% if job.get('cancel_requested') and job.status == 'running' %}Cancelling…

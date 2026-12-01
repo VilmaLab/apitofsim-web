@@ -118,7 +118,10 @@ def submit_experiment(page, server, realizations):
 
     # Pick the one cluster which has fragmentation pathways in the test database
     page.click('a[href="#fragmentationpathways"]')
-    page.select_option("#cluster", index=1)
+    page.get_by_role("button", name="Choose cluster", exact=True).click()
+    page.get_by_role("dialog").locator("[data-cluster-option]").first.get_by_role(
+        "button", name="Select", exact=False
+    ).click()
     # Wait for the htmx swap of /fragments/pathways to land
     expect(page.locator("#mass-spectrogram")).to_be_visible()
     expect(
@@ -190,7 +193,7 @@ def test_default_run_completes(page, server, tmp_path):
     expect(page.locator("#iterations")).to_have_text(f"{REALIZATIONS}/{REALIZATIONS}")
 
     pane = page.locator('div[name="apitof"]')
-    expect(pane.get_by_text(cluster, exact=True)).to_be_visible()
+    expect(pane.get_by_label(cluster, exact=True)).to_be_visible()
     fragmented = int(re.search(r"Fragmented: (\d+)", pane.inner_text()).group(1))
     survived = int(re.search(r"Survived: (\d+)", pane.inner_text()).group(1))
     assert fragmented + survived == REALIZATIONS
@@ -204,7 +207,7 @@ def test_default_run_completes(page, server, tmp_path):
     configuration = page.get_by_role("tabpanel", name="Configuration")
     expect(configuration.get_by_role("heading", name="Configuration")).to_be_visible()
     page.reload()
-    expect(configuration.get_by_text(cluster, exact=True)).to_be_visible()
+    expect(configuration.get_by_label(cluster, exact=True).first).to_be_visible()
     configuration.get_by_role(
         "link", name="Start a new experiment based on this configuration"
     ).click()

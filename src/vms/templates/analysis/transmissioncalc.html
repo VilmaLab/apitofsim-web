@@ -1,3 +1,5 @@
+{% from "ui/_cluster_label.html" import cluster_label %}
+
 <div class="mt-6 flex flex-col items-center justify-center gap-4 sm:flex-row sm:items-start">
     <svg class="h-12 w-12 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><use href="#fa-calculator"></use></svg>
     <div class="max-w-full overflow-x-auto">
@@ -28,7 +30,7 @@
                 </tr>
                 {% for cluster in clusters %}
                     <tr>
-                        <th scope="row" class="px-3 py-2 text-left font-normal">{{ cluster.cluster }}</th>
+                        <th scope="row" class="px-3 py-2 text-left font-normal">{{ cluster_label(cluster.cluster) }}</th>
                         <td class="px-3 py-2 text-right tabular-nums">{{ '{:,.1f}'.format(cluster.mass) }}</td>
                         <td class="px-3 py-2 text-right tabular-nums">{{ '{:,.6g}'.format(cluster.count) if cluster.count is not none else '—' }}</td>
                     </tr>

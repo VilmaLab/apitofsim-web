@@ -91,8 +91,11 @@ def test_reopen_configuration_with_custom_settings(page, client, test_db):
             page.route("http://configuration.test/**", serve)
             page.goto("http://configuration.test/")
             page.get_by_role("link", name="Cluster", exact=True).click()
+            page.get_by_role("button", name="Choose cluster", exact=True).click()
             with page.expect_response("**/fragments/pathways?*") as pathways:
-                page.locator("#cluster").select_option(index=1)
+                page.get_by_role("dialog").locator(
+                    "[data-cluster-option]"
+                ).first.get_by_role("button", name="Select", exact=False).click()
             assert pathways.value.ok
             page.locator('input[name^="pathways-"][name$="-enabled"]').first.uncheck()
             page.locator('input[name$="-fragmentation_energy"]').first.fill("0.005")

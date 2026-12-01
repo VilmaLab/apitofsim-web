@@ -19,6 +19,7 @@ SAVED_FIELDS = (
     "result",
     "owner",
     "cluster_label",
+    "cluster_display",
     "submitted_at",
     "start_time",
     "counts",
