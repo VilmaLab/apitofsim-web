@@ -6,6 +6,7 @@ os.environ["RAY_DISABLE_FAILURE_SIGNAL_HANDLER"] = "1"
 
 import json
 import os
+from collections import Counter
 from datetime import datetime, timezone
 from io import BytesIO
 from os import environ
@@ -14,7 +15,6 @@ from uuid import uuid4
 
 import holoviews as hv
 import matplotlib
-import numpy
 import sentry_sdk
 from apitofsim.api import ureg
 from apitofsim.transmission import TRANSMISSION_MODELS
@@ -242,7 +242,6 @@ def pathways_context(form, cluster_id, *, submitted=False, details=True):
         clusters[cluster["id"]] = cluster
     pathways_relations = db.pathways_query(parent=cluster_id).fetchdf()
     pathways = []
-    plotted_clusters = {cluster_id}
 
     submitted_entries = (
         {entry.form.pathway.data: entry.form for entry in form.pathways}
@@ -270,8 +269,6 @@ def pathways_context(form, cluster_id, *, submitted=False, details=True):
         )
         if entry is None:
             continue
-        if entry.enabled.data:
-            plotted_clusters.update((pathway.product1_id, pathway.product2_id))
         pathways.append(
             {
                 "cluster": (pathway.cluster_id, cluster["common_name"]),
@@ -282,9 +279,15 @@ def pathways_context(form, cluster_id, *, submitted=False, details=True):
             }
         )
 
+    groups = group_pathways(pathways, clusters, submitted=submitted)
+    plotted_clusters = {cluster_id}
+    for pathway in pathways:
+        if pathway["form"].enabled.data:
+            plotted_clusters.update((pathway["product1"][0], pathway["product2"][0]))
     plot_df = cluster_df[cluster_df["id"].isin(plotted_clusters)]
     return dict(
         pathways=pathways,
+        pathway_groups=groups,
         clusters=clusters.values(),
         cluster_labels={id: cluster["display"] for id, cluster in clusters.items()},
         mass_spectrogram=(
@@ -296,22 +299,77 @@ def pathways_context(form, cluster_id, *, submitted=False, details=True):
     )
 
 
+def group_pathways(pathways, clusters, *, submitted):
+    def composition(cluster_id):
+        parts = clusters[cluster_id]["display"]["constituents"]
+        if not parts or any(not part["common_name"] for part in parts):
+            return (("record", cluster_id),)
+        return tuple(
+            sorted(
+                (part["formula"], part["charge"], part["common_name"], part["count"])
+                for part in parts
+            )
+        )
+
+    groups = {}
+    for pathway in pathways:
+        products = (pathway["product1"][0], pathway["product2"][0])
+        key = tuple(sorted(composition(id) for id in products))
+        groups.setdefault(key, []).append(pathway)
+
+    result = []
+    for variants in groups.values():
+        for variant in variants:
+            products = (variant["product1"][0], variant["product2"][0])
+            tags = [
+                display_text(clusters[id]["display"])
+                for id in products
+                if clusters[id]["display"]["variant"]
+            ]
+            variant["label"] = " + ".join(tags) or "Standard"
+            variant["id"] = variant["form"].pathway.data
+        variants.sort(
+            key=lambda variant: (variant["label"] != "Standard", variant["id"])
+        )
+        labels = Counter(variant["label"] for variant in variants)
+        for variant in variants:
+            if labels[variant["label"]] > 1:
+                variant["label"] += f" · Pathway {variant['id']}"
+        enabled = [variant for variant in variants if variant["form"].enabled.data]
+        selected = next(
+            (
+                variant
+                for variant in variants
+                if variant["form"].variant_selected.data == "true"
+            ),
+            enabled[0] if enabled else variants[0],
+        )
+        if not submitted:
+            enabled = [selected]
+            for variant in variants:
+                variant["form"].enabled.data = variant is selected
+        result.append(
+            {"variants": variants, "selected": selected["id"], "enabled": len(enabled)}
+        )
+    return result
+
+
 async def hypothetical_spectrogram_fragment(request):
     form = SettingsForm(request, formdata=request.query_params)
     if not form.pathways.validate(form) or not form.cluster.validate(form):
         raise HTTPException(400, detail="Invalid pathways data")
-    # cluster_id = int(form.cluster.data)
-    pathway_ids = numpy.array(
-        [
-            int(pathway["pathway"])
-            for pathway in form.pathways.data
-            if pathway["enabled"]
-        ]
-    )
+    cluster_id = int(form.cluster.data)
+    pathway_ids = [
+        pathway["pathway"] for pathway in form.pathways.data if pathway["enabled"]
+    ]
     cluster_infos = (
         get_connection()
-        .clusters_query(pathways=pathway_ids)
-        .select("id, atomic_mass")
+        .db.execute(
+            "SELECT id, atomic_mass FROM cluster WHERE id IN ("
+            "SELECT ? UNION SELECT unnest([product1_id, product2_id]) "
+            "FROM pathway WHERE cluster_id = ? AND id = ANY(?)) ORDER BY id",
+            [cluster_id, cluster_id, pathway_ids],
+        )
         .fetchnumpy()
     )
     return HTMLResponse(

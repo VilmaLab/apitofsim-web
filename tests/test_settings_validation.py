@@ -77,7 +77,8 @@ def cluster_db():
     db = ClusterDatabase((duckdb.connect(), None))
     db.db.execute(
         "CREATE TABLE cluster (id INTEGER, common_name VARCHAR, atomic_mass DOUBLE, "
-        "electronic_energy DOUBLE, ase_mol_id INTEGER, charge INTEGER DEFAULT -1)"
+        "electronic_energy DOUBLE, ase_mol_id INTEGER, charge INTEGER DEFAULT -1, "
+        "vibrational_temperatures DOUBLE[])"
     )
     db.db.execute(
         "INSERT INTO cluster (id, common_name, atomic_mass, electronic_energy, ase_mol_id) "
@@ -133,8 +134,7 @@ def render(form, **context):
         form=form,
         form_errors=form_errors,
         field_errors=field_errors,
-        primary_cluster=None,
-        **context,
+        **({"primary_cluster": None} | context),
     )
 
 
@@ -224,26 +224,54 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
     empty_results = dialog.get_by_text("No clusters match these filters.")
     expect(empty_results).to_be_hidden()
 
-    bisulfate = dialog.get_by_role("checkbox", name="bisulfate", exact=False)
-    ammonia = dialog.get_by_role("checkbox", name="ammonia NH₃")
-    expect(bisulfate.locator("..").get_by_text("HSO₄⁻", exact=True)).to_have_class(
-        re.compile("bg-rose-50")
+    filters = dialog.get_by_role("complementary", name="Cluster filters")
+    expect(filters.locator("legend, label[for]")).to_have_text(
+        [
+            "Source",
+            "Charge",
+            "Constituent ion",
+            "Variant",
+            "Number of pathways",
+            "Molecules per cluster",
+            "Other constituents",
+        ]
     )
-    expect(ammonia.locator("..").locator("sub")).to_have_count(0)
-    bisulfate.check()
+    expect(filters.get_by_role("checkbox")).to_have_count(0)
+    ions = filters.get_by_role("group", name="Constituent ion")
+    neutral = filters.get_by_role("group", name="Other constituents")
+    bisulfate = ions.get_by_role("button", name="HSO₄⁻", exact=True)
+    ammonia = neutral.get_by_role("button", name="NH₃", exact=True)
+    molecule_name = ions.get_by_role("tooltip", name="bisulfate")
+    expect(molecule_name).to_be_hidden()
+    bisulfate.hover()
+    expect(molecule_name).to_be_visible()
+    hover_color = bisulfate.evaluate("el => getComputedStyle(el).backgroundColor")
+    bisulfate.click()
+    expect(bisulfate).to_have_attribute("aria-pressed", "true")
+    assert (
+        bisulfate.evaluate("el => getComputedStyle(el).backgroundColor") != hover_color
+    )
     expect(dialog.locator("[data-cluster-option]:visible")).to_have_count(3)
-    ammonia.check()
+    ammonia.click()
+    expect(molecule_name).to_be_hidden()
     expect(dialog.locator("[data-cluster-option]:visible")).to_have_count(2)
     charge = dialog.get_by_label("Charge", exact=True)
     charge.select_option(label="Positive")
-    expect(empty_results).to_be_visible()
+    expect(rows).to_have_count(1)
+    expect(bisulfate).to_be_hidden()
+    expect(ammonia).to_be_hidden()
+    variant = dialog.get_by_label("Variant", exact=True)
+    expect(variant.locator('option[value="qh"]')).to_have_count(0)
     charge.select_option(label="Negative")
     source = dialog.get_by_label("Source", exact=True)
     source.select_option(label="Alfaouri 2022")
-    expect(empty_results).to_be_visible()
+    expect(rows).to_have_count(1)
+    expect(ammonia).to_be_hidden()
+    expect(variant.locator('option[value="qh"]')).to_have_count(0)
     source.select_option(label="Besel 2020")
-    extra = dialog.get_by_label("Extra", exact=True)
-    extra.select_option(label="qh")
+    bisulfate.click()
+    ammonia.click()
+    variant.select_option(label="qh")
     pathways_range = dialog.locator("rc-range-slider#cluster-pathways")
     expect(pathways_range.get_by_role("slider")).to_have_count(2)
     minimum_pathways = pathways_range.get_by_role(
@@ -292,12 +320,87 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
     expect(dialog.locator("[data-cluster-option]:visible")).to_have_count(4)
     expect(minimum_pathways).to_have_attribute("aria-valuenow", "1")
     expect(maximum_size).to_have_attribute("aria-valuenow", "5")
-    expect(dialog.get_by_role("button", name="NH₄⁺", exact=True)).to_have_class(
+    expect(ions.get_by_role("button", name="NH₄⁺", exact=True)).to_have_class(
         re.compile("bg-emerald-50")
     )
     search.press("Escape")
     expect(dialog).to_be_hidden()
     expect(page.locator("#cluster")).to_have_value("2")
+
+
+def test_grouped_pathway_variants_keep_separate_form_records(page, form, cluster_db):
+    cluster_db.db.execute("""
+        UPDATE cluster SET common_name = CASE id WHEN 1 THEN '1A_2SA_negative'
+            WHEN 3 THEN '1A_1SA_negative' WHEN 4 THEN '1SA_neutral'
+            ELSE common_name END;
+        INSERT INTO cluster (id, common_name, atomic_mass, electronic_energy, charge)
+            VALUES (6, '1SA_withoutSymmetry_neutral', 20, -0.9, 0);
+        INSERT INTO pathway VALUES (13, 1, 6, 3);
+    """)
+    context = pathways_context(form, 1)
+    assert [len(group["variants"]) for group in context["pathway_groups"]] == [2, 1]
+    enabled_ids = []
+
+    def preview(route):
+        data = dict(parse_qsl(route.request.url.split("?", 1)[1]))
+        enabled_ids.append(
+            {
+                int(data[f"{name.removesuffix('-enabled')}-pathway"])
+                for name in data
+                if name.endswith("-enabled")
+            }
+        )
+        route.fulfill(body="Updated preview")
+
+    page.route("http://testserver/fragments/hypothetical-spectrogram?*", preview)
+    load(page, form, "fragmentationpathways", **context)
+    groups = page.locator("[data-pathway-group]")
+    expect(groups).to_have_count(2)
+    boxes = page.locator("[data-pathway-box]").all()
+    assert (
+        abs(boxes[0].bounding_box()["height"] - boxes[1].bounding_box()["height"]) <= 1
+    )
+    group = groups.filter(
+        has=page.get_by_role("combobox", name="Pathway variant", exact=False)
+    )
+    select = group.get_by_role("combobox")
+    expect(select).to_have_value("10")
+    expect(select.locator("option")).to_have_text(
+        ["Standard", "H₂SO₄ (Without symmetry)"]
+    )
+    group.get_by_role("button", name="H₂SO₄", exact=True).last.click()
+    assert (
+        page.locator("[data-pathway-group]").first.evaluate(
+            "el => Alpine.$data(el).current_cluster"
+        )
+        == 4
+    )
+    select.click(position={"x": 2, "y": 2})
+    expect(select).to_be_focused()
+    with page.expect_response("**/fragments/hypothetical-spectrogram?*"):
+        select.select_option("13")
+    expect(select).to_have_value("13")
+    expect(group.locator("input[data-pathway-id='13']")).to_be_checked()
+    expect(group.locator("input[data-pathway-id='10']")).not_to_be_checked()
+    assert enabled_ids[-1] == {11, 13}
+    with page.expect_response("**/fragments/hypothetical-spectrogram?*"):
+        group.get_by_role("checkbox").uncheck()
+    assert enabled_ids[-1] == {11}
+    data = page.locator("form").evaluate("el => Array.from(new FormData(el))")
+    restored = ExampleSettingsForm(form._request, formdata=FormData(data))
+    restored_group = pathways_context(restored, 1, submitted=True)["pathway_groups"][0]
+    assert (restored_group["selected"], restored_group["enabled"]) == (13, 0)
+    legacy = [
+        (name, value) for name, value in data if not name.endswith("-variant_selected")
+    ]
+    legacy.extend(
+        (f"{name.removesuffix('-pathway')}-enabled", "y")
+        for name, value in data
+        if name.endswith("-pathway") and value in {"10", "13"}
+    )
+    old_form = ExampleSettingsForm(form._request, formdata=FormData(legacy))
+    old_group = pathways_context(old_form, 1, submitted=True)["pathway_groups"][0]
+    assert (old_group["selected"], old_group["enabled"]) == (10, 2)
 
 
 def assert_voltages(page, values):

@@ -16,6 +16,8 @@ export default (bounds) => ({
     variant: '',
     ranges: { ...bounds },
     matchingIds: [],
+    availableMolecules: [],
+    availableVariants: [],
     sortColumn: '',
     sortDirection: 'ascending',
 
@@ -30,15 +32,30 @@ export default (bounds) => ({
         const terms = normalize(this.search).trim().split(/\s+/);
         const options = Array.from(this.$refs.results.querySelectorAll('[data-cluster-option]'))
             .map(row => row.dataset);
-        this.matchingIds = options.filter(option =>
+        const available = options.filter(option =>
             (!this.polarity || Number(this.polarity) === Math.sign(Number(option.charge)))
             && (!this.source || this.source === option.source)
-            && (!this.variant || this.variant === option.variant)
+        );
+        const molecules = [...new Set(available.flatMap(option => option.molecules.split(' ')))];
+        const variants = [...new Set(available.map(option => option.variant))].sort();
+        const selectedMolecules = this.molecules.filter(molecule => molecules.includes(molecule));
+        if (selectedMolecules.length !== this.molecules.length) this.molecules = selectedMolecules;
+        if (this.variant && !variants.includes(this.variant)) this.variant = '';
+        this.availableMolecules = molecules;
+        this.availableVariants = variants;
+        this.matchingIds = available.filter(option =>
+            (!this.variant || this.variant === option.variant)
             && Object.entries(this.ranges).every(([key, [min, max]]) =>
                 Number(option[key]) >= min && Number(option[key]) <= max)
             && this.molecules.every(molecule => option.molecules.split(' ').includes(molecule))
             && terms.every(term => normalize(option.search).includes(term))
         ).map(option => option.clusterOption);
+    },
+
+    toggleMolecule(formula) {
+        this.molecules = this.molecules.includes(formula)
+            ? this.molecules.filter(molecule => molecule !== formula)
+            : [...this.molecules, formula];
     },
 
     sortRows(column) {
