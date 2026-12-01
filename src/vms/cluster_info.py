@@ -57,20 +57,38 @@ def cluster_display(name, charge, row=None):
         )
         or name
     )
-    match = AMMONIA_SULFURIC_ACID.fullmatch(name or "")
-    variant = match[3] if match else None
+    source, variant = cluster_provenance(name)
     return {
         "name": name,
         "text": text,
         "constituents": parts,
-        "variant": "Without symmetry" if variant == "withoutSymmetry" else variant,
+        "source": source,
+        "variant": variant,
     }
 
 
+def cluster_provenance(name):
+    name = name or ""
+    if match := AMMONIA_SULFURIC_ACID.fullmatch(name):
+        variant = match[3]
+        return (
+            "Besel 2020",
+            "Without symmetry" if variant == "withoutSymmetry" else variant,
+        )
+    if DIMETHYLAMINE_SULFURIC_ACID.fullmatch(name):
+        return "Alfaouri 2022", None
+    if name.startswith(("1ABisopooh", "1brd-")):
+        return "Atomprod", None
+    if name in {"1hom1nt", "1hom", "1nt"}:
+        return "Tunning", None
+    return "Unknown source", None
+
+
 def display_text(display):
-    text = display["text"]
-    variant = display["variant"]
-    return f"{text} ({variant})" if variant else text
+    extra = " · ".join(
+        filter(None, (display["source"], display["variant"], display.get("record")))
+    )
+    return f"{display['text']} ({extra})"
 
 
 def cluster_displays(ase_db, rows):
@@ -80,33 +98,10 @@ def cluster_displays(ase_db, rows):
         for id, name, charge, ase_id in rows
     ]
 
-    def composition(display):
-        return tuple(
-            sorted((part["text"], part["count"]) for part in display["constituents"])
-        )
-
-    duplicates = Counter(
-        composition(display) for _, display in entries if display["constituents"]
-    )
-    for _, display in entries:
-        if duplicates[composition(display)] <= 1:
-            continue
-        name = display["name"] or ""
-        if DIMETHYLAMINE_SULFURIC_ACID.fullmatch(name):
-            source = "Alfaouri 2022"
-        elif AMMONIA_SULFURIC_ACID.fullmatch(name):
-            source = "Besel 2020"
-        else:
-            source = name
-        display["variant"] = " · ".join(filter(None, (source, display["variant"])))
-    duplicates = Counter(
-        (display["text"], display["variant"]) for _, display in entries
-    )
+    duplicates = Counter(display_text(display) for _, display in entries)
     for id, display in entries:
-        if duplicates[display["text"], display["variant"]] > 1:
-            display["variant"] = " · ".join(
-                filter(None, (display["variant"], f"Record {id}"))
-            )
+        if duplicates[display_text(display)] > 1:
+            display["record"] = f"Record {id}"
     return dict(entries)
 
 

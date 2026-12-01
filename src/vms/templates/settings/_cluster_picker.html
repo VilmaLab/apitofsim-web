@@ -1,4 +1,22 @@
 {% from "ui/_cluster_label.html" import cluster_label %}
+{% from "ui/_tooltip.html" import tooltip %}
+
+{% macro count_range(key, label, bounds) %}
+    <fieldset class="mt-4">
+        <legend class="text-sm font-semibold">{{ label }}</legend>
+        <output class="block text-sm tabular-nums text-gray-700" x-text="ranges.{{ key }}.join(' – ')"></output>
+        <div class="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1 text-xs text-gray-700">
+            {% for endpoint, name in [(0, 'Min'), (1, 'Max')] %}
+                <label for="cluster-{{ key }}-{{ endpoint }}">{{ name }}</label>
+                <input id="cluster-{{ key }}-{{ endpoint }}" type="range" class="w-full min-w-0 accent-blue-700"
+                       aria-label="{{ label }}, {{ 'minimum' if endpoint == 0 else 'maximum' }}"
+                       min="{{ bounds[0] }}" max="{{ bounds[1] }}" :value="ranges.{{ key }}[{{ endpoint }}]"
+                       @input="setRange('{{ key }}', {{ endpoint }}, $el.valueAsNumber)"
+                       {% if bounds[0] == bounds[1] %}disabled{% endif %}>
+            {% endfor %}
+        </div>
+    </fieldset>
+{% endmacro %}
 
 {% set field_attrs = {
     '@change': 'selected = $event.target.value; error = ""; clusterSelected = !!selected; clusterChanged()',
@@ -7,35 +25,54 @@
 } if cluster_options is defined else {'@change': 'clusterSelected = !!$event.target.value; clusterChanged()'} %}
 {% if cluster_options is defined %}
     {% set choices = form.cluster.iter_choices() %}
-    <div class="w-full min-w-0 max-w-xl" x-data="clusterPicker">
+    {% set options = cluster_options.values()|list %}
+    {% set counts = options|map(attribute='pathway_count')|list %}
+    {% set sizes = options|map(attribute='molecule_count')|list %}
+    {% set bounds = {'pathways': [counts|min|default(0), counts|max|default(0)],
+                     'size': [sizes|min|default(0), sizes|max|default(0)]} %}
+    <div class="flex w-full min-w-0 max-w-2xl flex-col items-center gap-2 sm:flex-row sm:gap-4"
+         x-data="clusterPicker({{ bounds|tojson|forceescape }})">
 {% endif %}
+    <div class="flex shrink-0 items-center gap-1">
+        {% if cluster_options is defined %}
+            {{ form.cluster.label(class_="cursor-pointer", **{'@click': 'if (enhanced) { $event.preventDefault(); $refs.dialog.showModal(); }'}) }}
+        {% else %}
+            {{ form.cluster.label }}
+        {% endif %}
+        <span x-show="clusterSelected">{{ tooltip(cluster_help, 'selected-cluster-help-tooltip', 'Cluster', small=True) }}</span>
+        {% if form.cluster.description %}
+            {{ tooltip(form.cluster.description, form.cluster.id ~ '-tooltip', form.cluster.label.text, small=True) }}
+        {% endif %}
+    </div>
     {{ form.cluster(
         class_="w-full min-w-0 max-w-md rounded-md border border-black p-2",
         hx_get="/fragments/pathways", hx_target="#pathways-target", hx_indicator="#cluster-loading",
         hx_sync="this:replace", **field_attrs
     ) }}
 {% if cluster_options is defined %}
-        <div hidden :hidden="!enhanced">
-            <div class="flex cursor-pointer flex-wrap items-center gap-2 rounded-md border border-gray-300 bg-white p-2"
-                 @click="if (!$refs.dialog.open) $refs.dialog.showModal()">
-                {% for choice in choices if choice.value %}
-                    <span x-show="selected === {{ choice.value|string|tojson|forceescape }}">
-                        {{ cluster_label(cluster_options[choice.value|int], stop_click=true) }}
-                    </span>
-                {% endfor %}
-                <button type="button" id="cluster-picker-trigger" x-ref="trigger" aria-haspopup="dialog" aria-controls="cluster-picker-dialog"
-                        :aria-invalid="error ? 'true' : null" :aria-describedby="error ? 'cluster-picker-error' : null"
-                        class="shrink-0 rounded px-2 py-1 font-medium text-blue-700 hover:bg-blue-50 focus-visible:outline-2">
-                    <span x-text="selected ? 'Change cluster' : 'Choose cluster'"></span>
-                </button>
-            </div>
+        <div hidden :hidden="!enhanced" class="w-full min-w-0">
+            <button type="button" id="cluster-picker-trigger" x-ref="trigger" aria-haspopup="dialog" aria-controls="cluster-picker-dialog"
+                    @click="$refs.dialog.showModal()"
+                    :aria-label="selected ? 'Change cluster' : 'Choose cluster'"
+                    :aria-invalid="error ? 'true' : null" :aria-describedby="error ? 'cluster-picker-error' : null"
+                    class="flex min-h-10 w-full cursor-pointer items-center justify-between gap-3 rounded-md border border-gray-400 bg-white px-3 py-2 text-left hover:border-gray-600 focus-visible:outline-2">
+                <span class="min-w-0">
+                    <span x-show="!selected" class="text-gray-700">Choose cluster</span>
+                    {% for choice in choices if choice.value %}
+                        <span x-show="selected === {{ choice.value|string|tojson|forceescape }}">
+                            {{ cluster_label(cluster_options[choice.value|int], interactive=false) }}
+                        </span>
+                    {% endfor %}
+                </span>
+                <span aria-hidden="true" class="-mt-1 mr-0.5 size-2 shrink-0 rotate-45 border-r border-b border-gray-700"></span>
+            </button>
             <template x-if="error">
                 <p id="cluster-picker-error" x-text="error" class="mt-1 text-sm text-red-800" role="alert"></p>
             </template>
         </div>
         <dialog id="cluster-picker-dialog" x-ref="dialog" aria-labelledby="cluster-picker-title" closedby="any"
                 @keydown.escape.prevent="$el.close()"
-                @close="$refs.trigger.focus()" class="m-auto max-h-[90dvh] w-[calc(100%-1rem)] max-w-3xl overflow-hidden rounded-xl border border-gray-200 bg-white p-0 shadow-xl backdrop:bg-black/40">
+                @close="$refs.trigger.focus()" class="m-auto max-h-[90dvh] w-[calc(100%-1rem)] max-w-5xl overflow-hidden rounded-xl border border-gray-200 bg-white p-0 shadow-xl backdrop:bg-black/40">
             <div class="flex max-h-[90dvh] flex-col">
                 <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-3">
                     <h2 id="cluster-picker-title" class="text-lg font-semibold">Choose a cluster</h2>
@@ -43,17 +80,38 @@
                             @click="$refs.dialog.close()">Close</button>
                     <label class="sr-only" for="cluster-search">Search clusters</label>
                     <input type="search" id="cluster-search" x-model="search" autofocus @keydown.enter.prevent
-                           placeholder="Search by formula, molecule, or variant"
+                           placeholder="Search clusters"
                            class="w-full rounded-md border border-gray-300 p-2 focus-visible:outline-2">
                 </div>
-                <div class="grid min-h-0 overflow-y-auto sm:grid-cols-[12rem_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)] sm:overflow-hidden">
-                    <aside aria-label="Cluster filters" class="border-b border-gray-200 bg-gray-50 p-4 sm:overflow-y-auto sm:border-r sm:border-b-0">
+                <div class="grid min-h-0 overflow-y-auto md:grid-cols-[12rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden">
+                    <button type="button" aria-controls="cluster-picker-filters" :aria-expanded="showFilters"
+                            @click="showFilters = !showFilters"
+                            class="border-b border-gray-200 px-4 py-2 text-left font-medium text-blue-700 md:hidden">Filters</button>
+                    <aside id="cluster-picker-filters" aria-label="Cluster filters" :class="{ 'hidden md:block': !showFilters }"
+                           class="border-b border-gray-200 bg-gray-50 p-4 md:overflow-y-auto md:border-r md:border-b-0">
                         <label for="cluster-polarity" class="block text-sm font-semibold">Charge</label>
                         <select id="cluster-polarity" x-model="polarity" class="mt-1 w-full rounded-md border border-gray-300 bg-white p-1.5">
                             <option value="">All charges</option>
                             <option value="1">Positive</option>
                             <option value="-1">Negative</option>
                         </select>
+                        <label for="cluster-source" class="mt-3 block text-sm font-semibold">Source</label>
+                        <select id="cluster-source" x-model="source" class="mt-1 w-full rounded-md border border-gray-300 bg-white p-1.5">
+                            <option value="">All sources</option>
+                            {% for source in options|map(attribute='source')|unique|sort %}
+                                <option>{{ source }}</option>
+                            {% endfor %}
+                        </select>
+                        <label for="cluster-extra" class="mt-3 block text-sm font-semibold">Extra</label>
+                        <select id="cluster-extra" x-model="variant" class="mt-1 w-full rounded-md border border-gray-300 bg-white p-1.5">
+                            <option value="">All variants</option>
+                            <option value="none">None</option>
+                            {% for variant in options|map(attribute='variant')|select|unique|sort %}
+                                <option>{{ variant }}</option>
+                            {% endfor %}
+                        </select>
+                        {{ count_range('pathways', 'Number of pathways', bounds.pathways) }}
+                        {{ count_range('size', 'Molecules per cluster', bounds.size) }}
                         {% if molecule_filters %}
                             <fieldset class="mt-4">
                                 <legend class="text-sm font-semibold">Constituent molecules</legend>
@@ -67,29 +125,45 @@
                                 </div>
                             </fieldset>
                         {% endif %}
-                        <button type="button" @click="search = ''; polarity = ''; molecules = []"
+                        <button type="button" @click="resetFilters()"
                                 class="mt-3 rounded px-1 py-1 text-sm text-blue-700 hover:bg-blue-50 focus-visible:outline-2">Reset filters</button>
                     </aside>
-                    <section x-ref="results" aria-label="Matching clusters" class="min-w-0 p-4 sm:overflow-y-auto">
-                        <p x-show="!hasMatches" role="status" class="py-2 text-sm text-gray-600">No clusters match these filters.</p>
-                        <ul class="divide-y divide-gray-200">
+                    <section x-ref="results" x-effect="updateMatches()" aria-label="Matching clusters" class="min-w-0 overflow-x-auto px-2 pb-4 sm:px-4 md:overflow-y-auto">
+                        <table class="w-full text-sm">
+                            <thead class="sticky top-0 z-30 bg-white">
+                                <tr class="border-b border-gray-300 text-left text-xs text-gray-700 sm:text-sm">
+                                    <th scope="col" class="w-full px-1.5 py-2 sm:px-2">cluster name</th>
+                                    <th scope="col" class="px-1.5 py-2 sm:px-2">extra</th>
+                                    <th scope="col" class="px-1.5 py-2 sm:px-2">source</th>
+                                    <th scope="col" class="px-1.5 py-2 text-right sm:px-2 sm:whitespace-nowrap"># pathways</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-200">
                             {% for choice in choices if choice.value %}
                                 {% set option = cluster_options[choice.value|int] %}
-                                <li class="flex flex-wrap items-center justify-between gap-2 py-2"
+                                <tr class="cursor-pointer focus-within:bg-blue-50 has-[td:not(:first-child):hover]:bg-blue-50"
                                     data-cluster-option="{{ choice.value }}" data-charge="{{ choice.render_kw['data-charge'] }}"
+                                    data-source="{{ option.source }}" data-variant="{{ option.variant or 'none' }}"
+                                    data-pathways="{{ option.pathway_count }}" data-size="{{ option.molecule_count }}"
                                     data-molecules="{{ option.constituents|map(attribute='text')|join(' ') }}"
-                                    data-search="{{ [option.text, option.variant or '', option.name or '', option.constituents|map(attribute='common_name')|join(' ')]|join(' ') }}"
-                                    x-show="matches($el.dataset)">
-                                    {{ cluster_label(option, stop_click=true) }}
-                                    <button type="button" @click="choose($el.closest('li').dataset.clusterOption)"
-                                            :aria-current="selected === $el.closest('li').dataset.clusterOption ? 'true' : null"
-                                            aria-label="Select {{ option.text }}{% if option.variant %}, {{ option.variant }}{% endif %}"
-                                            class="shrink-0 rounded-md px-2 py-1 text-sm font-medium text-blue-700 hover:bg-blue-50 focus-visible:outline-2">
-                                        <span x-text="selected === $el.closest('li').dataset.clusterOption ? 'Selected' : 'Select'"></span>
-                                    </button>
-                                </li>
+                                    data-search="{{ [option.text, option.source, option.variant or '', option.name or '', option.constituents|map(attribute='common_name')|join(' ')]|join(' ') }}"
+                                    @click="if (!$event.target.closest('td:first-child')) choose($el.dataset.clusterOption)"
+                                    :class="{ 'bg-blue-50': selected === $el.dataset.clusterOption }"
+                                    x-show="matchingIds.includes($el.dataset.clusterOption)">
+                                    <td class="cursor-default px-1.5 py-2 sm:px-2">{{ cluster_label(option, metadata=false) }}</td>
+                                    <td class="px-1.5 py-2 text-xs sm:px-2 sm:text-sm">{{ option.variant or '—' }}{% if option.record %} · {{ option.record }}{% endif %}</td>
+                                    <td class="px-1.5 py-2 text-xs whitespace-nowrap sm:px-2 sm:text-sm">
+                                        <button type="button"
+                                                :aria-current="selected === $el.closest('tr').dataset.clusterOption ? 'true' : null"
+                                                aria-label="Choose {{ choice.label }}"
+                                                class="cursor-pointer rounded text-left focus-visible:outline-2">{{ option.source }}</button>
+                                    </td>
+                                    <td class="px-1.5 py-2 text-right tabular-nums sm:px-2">{{ option.pathway_count }}</td>
+                                </tr>
                             {% endfor %}
-                        </ul>
+                            </tbody>
+                        </table>
+                        <p x-show="!matchingIds.length" role="status" class="py-2 text-sm text-gray-600">No clusters match these filters.</p>
                         <button type="button" x-show="selected" @click="choose('')"
                                 class="mt-3 rounded px-2 py-1 text-sm text-blue-700 hover:bg-blue-50 focus-visible:outline-2">Clear selection</button>
                     </section>

@@ -120,7 +120,7 @@ def submit_experiment(page, server, realizations):
     page.click('a[href="#fragmentationpathways"]')
     page.get_by_role("button", name="Choose cluster", exact=True).click()
     page.get_by_role("dialog").locator("[data-cluster-option]").first.get_by_role(
-        "button", name="Select", exact=False
+        "button", name="Choose", exact=False
     ).click()
     # Wait for the htmx swap of /fragments/pathways to land
     expect(page.locator("#mass-spectrogram")).to_be_visible()
