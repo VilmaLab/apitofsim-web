@@ -5,6 +5,7 @@ import '@rcarls/rc-range-slider/define';
 import $3DmolModule from '3dmol';
 import {UnitSystem as UnitSystemCls} from './unitsystem.ts';
 import clusterpicker from './clusterpicker.js';
+import pathwaygroup from './pathwaygroup.js';
 import quantityinput from './quantityinput.js';
 import settingsform from './settingsform.js';
 import unitswitcher from './unitswitcher.js';
@@ -23,6 +24,7 @@ window.UnitSystem = UnitSystemCls;
 
 AlpineModule.data('quantityinput', quantityinput);
 AlpineModule.data('clusterPicker', clusterpicker);
+AlpineModule.data('pathwayGroup', pathwaygroup);
 AlpineModule.data('settingsForm', settingsform);
 AlpineModule.data('unitswitcher', unitswitcher);
 AlpineModule.data('resultFrame', () => ({

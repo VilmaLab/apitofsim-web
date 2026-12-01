@@ -96,9 +96,16 @@ export default (errors, voltageDefaults, voltagesEdited) => ({
         if (!panel) return invalid.length > 0;
         const name = panel.getAttribute('name');
         this.current_tab = name;
-        this.$nextTick().then(() => new Promise(requestAnimationFrame)).then(() => {
+        this.$nextTick().then(() => new Promise(requestAnimationFrame)).then(async () => {
             const control = invalid.find(control => panel.contains(control));
             if (control) {
+                const energy = control.closest('[data-pathway-energy]');
+                if (energy && !energy.checkVisibility()) {
+                    energy.dispatchEvent(new CustomEvent('pathway-energy-error', {
+                        detail: energy.dataset.pathwayEnergy, bubbles: true,
+                    }));
+                    await this.$nextTick();
+                }
                 const trigger = control.id === 'cluster' && this.$el.querySelector('#cluster-picker-trigger');
                 (trigger || control).focus();
                 control.reportValidity();

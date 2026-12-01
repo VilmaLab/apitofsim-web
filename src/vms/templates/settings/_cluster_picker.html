@@ -20,6 +20,15 @@
     </fieldset>
 {% endmacro %}
 
+{% macro constituent_filters(label, parts) %}
+    <fieldset class="mt-4">
+        <legend class="text-sm font-semibold">{{ label }}</legend>
+        <div class="mt-1 flex flex-wrap gap-1.5 text-sm">
+            {% for part in parts %}{{ molecule_pill(part, filter=true) }}{% endfor %}
+        </div>
+    </fieldset>
+{% endmacro %}
+
 {% macro sort_heading(column, label, layout='') %}
     <th scope="col" :aria-sort="sortColumn === '{{ column }}' ? sortDirection : null"
         class="px-1.5 py-2 sm:px-2 {{ layout }}">
@@ -103,42 +112,30 @@
                             class="border-b border-gray-200 px-4 py-2 text-left font-medium text-blue-700 md:hidden">Filters</button>
                     <aside id="cluster-picker-filters" aria-label="Cluster filters" :class="{ 'hidden md:block': !showFilters }"
                            class="border-b border-gray-200 bg-gray-50 p-4 md:overflow-y-auto md:border-r md:border-b-0">
-                        <label for="cluster-polarity" class="block text-sm font-semibold">Charge</label>
-                        <select id="cluster-polarity" x-model="polarity" class="mt-1 w-full rounded-md border border-gray-300 bg-white p-1.5">
-                            <option value="">All charges</option>
-                            <option value="1">Positive</option>
-                            <option value="-1">Negative</option>
-                        </select>
-                        <label for="cluster-source" class="mt-3 block text-sm font-semibold">Source</label>
+                        <label for="cluster-source" class="block text-sm font-semibold">Source</label>
                         <select id="cluster-source" x-model="source" class="mt-1 w-full rounded-md border border-gray-300 bg-white p-1.5">
                             <option value="">All sources</option>
                             {% for source in options|map(attribute='source')|unique|sort %}
                                 <option>{{ source }}</option>
                             {% endfor %}
                         </select>
-                        <label for="cluster-extra" class="mt-3 block text-sm font-semibold">Extra</label>
-                        <select id="cluster-extra" x-model="variant" class="mt-1 w-full rounded-md border border-gray-300 bg-white p-1.5">
+                        <label for="cluster-polarity" class="mt-3 block text-sm font-semibold">Charge</label>
+                        <select id="cluster-polarity" x-model="polarity" class="mt-1 w-full rounded-md border border-gray-300 bg-white p-1.5">
+                            <option value="">All charges</option>
+                            <option value="1">Positive</option>
+                            <option value="-1">Negative</option>
+                        </select>
+                        {{ constituent_filters('Constituent ion', molecule_filters|rejectattr('charge', 'equalto', 0)) }}
+                        <label for="cluster-variant" class="mt-3 block text-sm font-semibold">Variant</label>
+                        <select id="cluster-variant" x-model="variant" class="mt-1 w-full rounded-md border border-gray-300 bg-white p-1.5">
                             <option value="">All variants</option>
-                            <option value="none">None</option>
-                            {% for variant in options|map(attribute='variant')|select|unique|sort %}
-                                <option>{{ variant }}</option>
-                            {% endfor %}
+                            <template x-for="option in availableVariants" :key="option">
+                                <option :value="option" x-text="option === 'none' ? 'None' : option"></option>
+                            </template>
                         </select>
                         {{ count_range('pathways', 'Number of pathways', bounds.pathways) }}
                         {{ count_range('size', 'Molecules per cluster', bounds.size) }}
-                        {% if molecule_filters %}
-                            <fieldset class="mt-4">
-                                <legend class="text-sm font-semibold">Constituent molecules</legend>
-                                <div class="mt-1 grid grid-cols-2 gap-x-2 gap-y-1 sm:grid-cols-1">
-                                    {% for part in molecule_filters %}
-                                        <label class="flex cursor-pointer items-start gap-2 py-0.5 text-sm">
-                                            <input type="checkbox" x-model="molecules" value="{{ part.text }}" class="mt-1 shrink-0">
-                                            <span>{% if part.common_name %}{{ part.common_name }} {% endif %}{{ molecule_pill(part, interactive=false, show_count=false) }}</span>
-                                        </label>
-                                    {% endfor %}
-                                </div>
-                            </fieldset>
-                        {% endif %}
+                        {{ constituent_filters('Other constituents', molecule_filters|selectattr('charge', 'equalto', 0)) }}
                         <button type="button" @click="resetFilters()"
                                 class="mt-3 rounded px-1 py-1 text-sm text-blue-700 hover:bg-blue-50 focus-visible:outline-2">Reset filters</button>
                     </aside>

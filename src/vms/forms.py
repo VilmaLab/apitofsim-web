@@ -373,6 +373,7 @@ class SingleFragmentationPathwayForm(Form):
     )
     enabled = BooleanField("Enabled", default=True)
     fragmentation_energy = FloatField(validators=[Optional()])
+    variant_selected = HiddenField()
 
 
 class SettingsForm(StarletteForm):
