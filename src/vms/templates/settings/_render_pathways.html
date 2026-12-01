@@ -119,24 +119,39 @@
     </div>
 {% endmacro %}
 
-{% macro cluster_link(id, name, pill_only=false) %}
+{% macro cluster_link(id, name, choices=(), pathway_id=none, saved_variants=0) %}
     {% set label = cluster_labels[id]|default(name) %}
-    <span class="relative inline-flex cursor-pointer items-center rounded-lg px-1.5 py-0.5{% if pill_only %} pointer-events-none [&_[data-molecule-pill]]:pointer-events-auto{% endif %}"
+    <span class="relative inline-flex cursor-pointer items-center rounded-lg px-1.5 py-0.5{% if choices %} pr-6 focus-within:ring-1 focus-within:ring-blue-400{% endif %}"
           @mouseenter="active_cluster = {{ id }}" @mouseleave="active_cluster = null"
-          @click="current_cluster = {{ id }}"
+          @click="if ($event.target.tagName !== 'SELECT') current_cluster = {{ id }}"
           :class="active_cluster == {{ id }} ? 'ring-1 ring-blue-400' : (current_cluster == {{ id }} ? 'ring-1 ring-gray-400' : '')">
-        <button type="button" class="absolute inset-0 rounded-lg focus-visible:outline-2{% if pill_only and label.constituents %} focus:pointer-events-auto{% elif pill_only %} pointer-events-auto{% endif %}"
+        <button type="button" class="absolute inset-0 rounded-lg focus-visible:outline-2{% if choices %} pointer-events-none{% endif %}"
                 aria-label="Inspect {{ label.text|default(name) }}"></button>
-        <span class="relative">{{ cluster_label(label) }}</span>
+        {% if choices %}
+            <select class="absolute inset-0 size-full cursor-pointer opacity-0" aria-label="Variant for {{ label.text|default(name) }}"
+                    data-product-id="{{ id }}" data-pathway-id="{{ pathway_id }}"
+                    x-effect="$el.value = active === $el.dataset.pathwayId && enabled > 1 ? '' : $el.dataset.pathwayId"
+                    @change="chooseProduct($el)">
+                {% if saved_variants > 1 %}
+                    <option value="" disabled :hidden="enabled <= 1">{{ saved_variants }} saved variants enabled</option>
+                {% endif %}
+                {% for choice in choices %}
+                    <option value="{{ choice.pathway }}" data-product-id="{{ choice.product }}"
+                            {% if choice.pathway == pathway_id %}selected{% endif %}>{{ choice.label }}</option>
+                {% endfor %}
+            </select>
+            <span aria-hidden="true" class="pointer-events-none absolute right-2 size-2 -translate-y-0.5 rotate-45 border-r border-b border-gray-700"></span>
+        {% endif %}
+        <span class="relative{% if choices %} pointer-events-none [&_[data-molecule-pill]]:pointer-events-auto{% endif %}">{{ cluster_label(label) }}</span>
     </span>
 {% endmacro %}
 
-{% macro reaction(pathway, pill_only=false) %}
-    {{ cluster_link(*pathway.cluster, pill_only=pill_only) }}
+{% macro reaction(pathway, saved_variants) %}
+    {{ cluster_link(*pathway.cluster) }}
     <span aria-hidden="true" class="text-red-600">→</span>
-    {{ cluster_link(*pathway.product1, pill_only=pill_only) }}
+    {{ cluster_link(*pathway.products[0], choices=pathway.product_choices[0], pathway_id=pathway.id, saved_variants=saved_variants) }}
     <span aria-hidden="true">+</span>
-    {{ cluster_link(*pathway.product2, pill_only=pill_only) }}
+    {{ cluster_link(*pathway.products[1], choices=pathway.product_choices[1], pathway_id=pathway.id, saved_variants=saved_variants) }}
 {% endmacro %}
 
 {% if primary_cluster is none %}
@@ -159,8 +174,7 @@
             <div class="grid auto-rows-fr gap-2 pt-2">
             {% for group in pathway_groups %}
                 {% set multiple = group.variants|length > 1 %}
-                {% set first = group.variants[0] %}
-                <div class="grid grid-cols-[auto_minmax(0,1fr)] items-stretch gap-2"
+                <div class="grid grid-cols-[auto_minmax(0,1fr)] items-stretch gap-2 border-b border-gray-200 pb-2"
                      data-pathway-group x-data="pathwayGroup('{{ group.selected }}', {{ group.enabled }})"
                      :class="enabled ? '' : 'opacity-50 grayscale'"
                      @pathway-energy-error="revealedEnergy = $event.detail"
@@ -186,22 +200,10 @@
                         {% endfor %}
                     </div>
                     <div class="flex min-w-0 flex-col gap-1">
-                        <div data-pathway-box class="relative flex flex-1 items-center rounded-md border border-gray-300 p-2{% if multiple %} pr-7 focus-within:ring-2 focus-within:ring-blue-400{% endif %}">
-                            {% if multiple %}
-                                <select x-ref="variant" class="absolute inset-0 z-10 size-full cursor-pointer opacity-0"
-                                        aria-label="Pathway variant for {{ cluster_labels[first.product1[0]].text }} and {{ cluster_labels[first.product2[0]].text }}"
-                                        @change="chooseVariant($el.value, enabled > 0); current_cluster = {{ primary_cluster[0] }}">
-                                    {% if group.enabled > 1 %}<option value="" selected disabled>{{ group.enabled }} saved variants enabled</option>{% endif %}
-                                    {% for pathway in group.variants %}
-                                        <option value="{{ pathway.id }}"{% if group.enabled <= 1 and pathway.id == group.selected %} selected{% endif %}>{{ pathway.label }}</option>
-                                    {% endfor %}
-                                </select>
-                                <span aria-hidden="true" class="pointer-events-none absolute right-3 size-2 -translate-y-0.5 rotate-45 border-r border-b border-gray-700"></span>
-                            {% endif %}
+                        <div data-pathway-reaction class="flex flex-1 items-center">
                             {% for pathway in group.variants %}
-                                <div class="flex min-w-0 flex-wrap items-center gap-1.5 leading-7{% if multiple %} pointer-events-none relative z-20{% endif %}"
-                                     x-show="active === '{{ pathway.id }}'">
-                                    {{ reaction(pathway, pill_only=multiple) }}
+                                <div class="flex min-w-0 flex-wrap items-center gap-1.5 leading-7" x-show="active === '{{ pathway.id }}'">
+                                    {{ reaction(pathway, group.enabled) }}
                                 </div>
                             {% endfor %}
                         </div>
