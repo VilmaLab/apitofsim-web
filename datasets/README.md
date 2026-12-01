@@ -13,6 +13,12 @@ and unpack the main dataset locally. Point `DATABASE` at the extracted
 `database.apitofsim` directory. Keep all `histograms_*.mmap` files in the
 archive alongside `database.duckdb` and `ase.sqlite.db`.
 
+During preparation, `python -m vms.cluster_structure` assigns and validates
+explicit bond orders and formal charges and stores them in the ASE database.
+To backfill an existing dataset, run
+`uv run python -m vms.cluster_structure datasets/database.apitofsim` from the
+repository root. This uses the existing geometries and cluster charges.
+
 Before retrying a failed ingest, wait for its Slurm job to finish and run `./clean-ingest-turso.sh`. This removes the generated databases, their sidecar files, and the compressed database outputs so ingestion can recreate them.
 
 Reminder, the keys are found using https://docs.csc.fi/support/faq/how-to-get-Allas-s3-credentials/

@@ -8,5 +8,6 @@ for name in database database_test; do
         config=datasets_test.toml
     fi
     apitofsim db prepare create -w --db-type=super --ase "$config" "$directory"
+    python -m vms.cluster_structure "$directory"
     tar --zstd -cf "$directory.tar.zst" "$directory"
 done

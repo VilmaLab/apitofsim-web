@@ -13,8 +13,8 @@
                 {% if cluster.ase_cube %}
                     <option value="ase_cube">ASE CUBE</option>
                 {% endif %}
-                {% if cluster.rdkit_molblock %}
-                    <option value="rdkit_molblock">RDKit Molblock</option>
+                {% if cluster.rd_molblock %}
+                    <option value="rd_molblock">RDKit 3D</option>
                 {% endif %}
                 {% if cluster.rd_png %}
                     <option value="rd_png">RDKit PNG</option>
@@ -36,9 +36,9 @@
                     {{ cluster_3dmol(cluster.ase_cube, "cube", 400, 400, "viewer-cube-" + cluster.id|string) }}
                 </div>
             {% endif %}
-            {% if cluster.rdkit_molblock %}
-                <div x-show="current_image == 'rdkit_molblock'" name="rdkit_molblock" class="relative w-full max-w-[416px] p-2 bg-white border border-black">
-                    {{ cluster_3dmol(cluster.rdkit_molblock, "mol2", 400, 400, "viewer-mol2-" + cluster.id|string) }}
+            {% if cluster.rd_molblock %}
+                <div x-show="current_image == 'rd_molblock'" name="rd_molblock" class="relative w-full max-w-[416px] p-2 bg-white border border-black">
+                    {{ cluster_3dmol(cluster.rd_molblock, "sdf", 400, 400, "viewer-rdkit-" + cluster.id|string) }}
                 </div>
             {% endif %}
             {% if cluster.rd_png %}
