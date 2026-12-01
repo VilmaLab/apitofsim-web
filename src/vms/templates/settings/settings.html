@@ -111,13 +111,6 @@ can be found on
                     </h2>
                     <img class="p-4 bg-white mx-auto border border-gray-300" x-show="!clusterSelected" src="{{ url_for('static', path='/img/fragmentation.png') }}">
                     <div class="m-4 flex flex-col items-center justify-center gap-2 sm:flex-row sm:gap-4">
-                        <div class="flex shrink-0 items-center gap-1">
-                            {{ form.cluster.label }}
-                            <span x-show="clusterSelected">{{ tooltip(cluster_help, 'selected-cluster-help-tooltip', 'Cluster', small=True) }}</span>
-                            {% if form.cluster.description %}
-                                {{ tooltip(form.cluster.description, form.cluster.id ~ '-tooltip', form.cluster.label.text, small=True) }}
-                            {% endif %}
-                        </div>
                         {% include "settings/_cluster_picker.html" %}
                         <span id="cluster-loading" class="htmx-indicator hidden [&.htmx-request]:block" role="status">
                             {{ spinner() }}

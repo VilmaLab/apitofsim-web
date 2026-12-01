@@ -36,6 +36,7 @@ from wtforms.fields.choices import SelectChoice
 from .cluster_info import (
     cluster_display,
     cluster_displays,
+    cluster_provenance,
     display_text,
     enrich_cluster,
     read_cluster_display,
@@ -66,12 +67,21 @@ def render_template(request, path, **context):
 
 def selectable_clusters():
     db = get_connection()
-    rows = (
-        db.clusters_query(parents_only=True)
-        .select("id, common_name, charge, ase_mol_id")
-        .fetchall()
+    rows = db.db.execute(
+        "SELECT c.id, c.common_name, c.charge, c.ase_mol_id, p.pathway_count "
+        "FROM cluster c JOIN (SELECT cluster_id, count(*) AS pathway_count "
+        "FROM pathway GROUP BY cluster_id) p ON c.id = p.cluster_id"
+    ).fetchall()
+    displays = cluster_displays(
+        db.ase_db, ((id, name, charge, ase_id) for id, name, charge, ase_id, _ in rows)
     )
-    return cluster_displays(db.ase_db, rows)
+    for id, _, _, _, pathway_count in rows:
+        display = displays[id]
+        display["pathway_count"] = pathway_count
+        display["molecule_count"] = sum(
+            part["count"] for part in display["constituents"]
+        )
+    return displays
 
 
 @csrf_protect
@@ -424,6 +434,9 @@ def result_job(jobid):
 
 def job_cluster_label(job):
     if display := job.get("cluster_display"):
+        if "source" not in display:
+            source, variant = cluster_provenance(display.get("name"))
+            return {**display, "source": source, "variant": variant}
         return display
     if label := job.get("cluster_label"):
         return cluster_display(label, None)

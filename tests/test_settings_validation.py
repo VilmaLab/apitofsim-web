@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode
 
@@ -165,9 +166,11 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
         (4, "1B1A", {"data-charge": -1}),
     ]
     options = {
-        id: cluster_display(name, attrs["data-charge"])
+        id: {**cluster_display(name, attrs["data-charge"]), "pathway_count": id}
         for id, name, attrs in form.cluster.choices[1:]
     }
+    for option in options.values():
+        option["molecule_count"] = sum(part["count"] for part in option["constituents"])
     molecules = {
         part["text"]: part
         for option in options.values()
@@ -187,12 +190,15 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
         cluster_options=options,
         molecule_filters=list(molecules.values()),
     )
-    trigger = page.get_by_role("button", name="Choose cluster", exact=True)
-    trigger.click()
+    page.locator('label[for="cluster"]').click()
     dialog = page.get_by_role("dialog", name="Choose a cluster")
     search = dialog.get_by_role("searchbox", name="Search clusters")
     expect(search).to_be_focused()
     expect(dialog.locator("[data-cluster-option]:visible")).to_have_count(4)
+    expect(dialog.get_by_role("columnheader")).to_have_text(
+        ["cluster name", "extra", "source", "# pathways"]
+    )
+    expect(dialog.get_by_role("button", name="Select", exact=False)).to_have_count(0)
     empty_results = dialog.get_by_text("No clusters match these filters.")
     expect(empty_results).to_be_hidden()
 
@@ -206,7 +212,21 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
     charge.select_option(label="Positive")
     expect(empty_results).to_be_visible()
     charge.select_option(label="Negative")
-    search.fill("HSO4- qh")
+    source = dialog.get_by_label("Source", exact=True)
+    source.select_option(label="Alfaouri 2022")
+    expect(empty_results).to_be_visible()
+    source.select_option(label="Besel 2020")
+    extra = dialog.get_by_label("Extra", exact=True)
+    extra.select_option(label="qh")
+    minimum_pathways = dialog.get_by_role("slider", name="Number of pathways, minimum")
+    minimum_pathways.fill("3")
+    expect(empty_results).to_be_visible()
+    minimum_pathways.fill("2")
+    maximum_size = dialog.get_by_role("slider", name="Molecules per cluster, maximum")
+    maximum_size.fill("4")
+    expect(empty_results).to_be_visible()
+    maximum_size.fill("5")
+    search.fill("HSO4-")
     result = dialog.locator("[data-cluster-option]:visible")
     expect(result).to_have_count(1)
     expect(empty_results).to_be_hidden()
@@ -215,7 +235,11 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
     expect(result.get_by_role("tooltip", name="bisulfate")).to_be_visible()
     pill.focus()
     expect(result.get_by_role("tooltip", name="bisulfate")).to_be_visible()
-    result.get_by_role("button", name="Select", exact=False).click()
+    pill.click()
+    expect(dialog).to_be_visible()
+    expect(result.locator("sub")).to_have_text(["2", "2"])
+    expect(pill).to_have_class(re.compile("bg-rose-50"))
+    result.get_by_role("cell", name="2", exact=True).last.click()
     expect(dialog).to_be_hidden()
     expect(page.get_by_role("button", name="Change cluster")).to_be_focused()
     expect(page.locator("#cluster")).to_have_value("2")
@@ -225,6 +249,12 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
     page.set_viewport_size({"width": 375, "height": 700})
     page.get_by_role("button", name="Change cluster").click()
     assert dialog.bounding_box()["width"] <= 375
+    dialog.get_by_role("button", name="Filters", exact=True).click()
+    dialog.get_by_role("button", name="Reset filters").click()
+    expect(dialog.locator("[data-cluster-option]:visible")).to_have_count(4)
+    expect(dialog.get_by_role("button", name="NH₄⁺", exact=True)).to_have_class(
+        re.compile("bg-emerald-50")
+    )
     search.press("Escape")
     expect(dialog).to_be_hidden()
     expect(page.locator("#cluster")).to_have_value("2")
