@@ -214,8 +214,7 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
         ["Alfaouri 2022", "Besel 2020", "Besel 2020", "Besel 2020"]
     )
     extra_heading = dialog.get_by_role("columnheader", name="extra", exact=True)
-    extra_heading.get_by_role("button").click()
-    expect(rows.locator("td:nth-child(2)")).to_have_text(["—", "—", "—", "qh"])
+    expect(extra_heading.get_by_role("button")).to_have_count(0)
     name_heading = dialog.get_by_role("columnheader", name="cluster name", exact=True)
     name_heading.get_by_role("button").click()
     expect(rows.first).to_have_attribute("data-cluster-option", "4")
@@ -334,11 +333,12 @@ def test_grouped_pathway_variants_keep_separate_form_records(page, form, cluster
             WHEN 3 THEN '1A_1SA_negative' WHEN 4 THEN '1SA_neutral'
             ELSE common_name END;
         INSERT INTO cluster (id, common_name, atomic_mass, electronic_energy, charge)
-            VALUES (6, '1SA_withoutSymmetry_neutral', 20, -0.9, 0);
-        INSERT INTO pathway VALUES (13, 1, 6, 3);
+            VALUES (6, '1SA_withoutSymmetry_neutral', 20, -0.9, 0),
+                   (7, '1A_1SA_qh_negative', 10, -0.9, -1);
+        INSERT INTO pathway VALUES (13, 1, 6, 3), (14, 1, 7, 4), (15, 1, 7, 6);
     """)
     context = pathways_context(form, 1)
-    assert [len(group["variants"]) for group in context["pathway_groups"]] == [2, 1]
+    assert [len(group["variants"]) for group in context["pathway_groups"]] == [4, 1]
     enabled_ids = []
 
     def preview(route):
@@ -356,18 +356,18 @@ def test_grouped_pathway_variants_keep_separate_form_records(page, form, cluster
     load(page, form, "fragmentationpathways", **context)
     groups = page.locator("[data-pathway-group]")
     expect(groups).to_have_count(2)
-    boxes = page.locator("[data-pathway-box]").all()
+    boxes = page.locator("[data-pathway-reaction]").all()
     assert (
         abs(boxes[0].bounding_box()["height"] - boxes[1].bounding_box()["height"]) <= 1
     )
-    group = groups.filter(
-        has=page.get_by_role("combobox", name="Pathway variant", exact=False)
-    )
-    select = group.get_by_role("combobox")
-    expect(select).to_have_value("10")
-    expect(select.locator("option")).to_have_text(
-        ["Standard", "H₂SO₄ (Without symmetry)"]
-    )
+    group = groups.filter(has=page.get_by_role("combobox", name="Variant for H₂SO₄"))
+    expect(groups.filter(has_not=page.get_by_role("combobox"))).to_have_count(1)
+    neutral = group.get_by_role("combobox", name="Variant for H₂SO₄", exact=True)
+    ion = group.get_by_role("combobox", name="Variant for HSO₄⁻ · NH₃", exact=True)
+    expect(group.get_by_role("combobox")).to_have_count(2)
+    expect(neutral).to_have_value("10")
+    expect(neutral.locator("option")).to_have_text(["Standard", "Without symmetry"])
+    expect(ion.locator("option")).to_have_text(["Standard", "qh"])
     group.get_by_role("button", name="H₂SO₄", exact=True).last.click()
     assert (
         page.locator("[data-pathway-group]").first.evaluate(
@@ -375,21 +375,28 @@ def test_grouped_pathway_variants_keep_separate_form_records(page, form, cluster
         )
         == 4
     )
-    select.click(position={"x": 2, "y": 2})
-    expect(select).to_be_focused()
+    neutral.click(position={"x": 2, "y": 2})
+    expect(neutral).to_be_focused()
     with page.expect_response("**/fragments/hypothetical-spectrogram?*"):
-        select.select_option("13")
-    expect(select).to_have_value("13")
+        neutral.select_option(label="Without symmetry")
+    expect(neutral).to_have_value("13")
+    assert group.evaluate("el => Alpine.$data(el).current_cluster") == 6
+    expect(ion.locator("option:checked")).to_have_text("Standard")
     expect(group.locator("input[data-pathway-id='13']")).to_be_checked()
     expect(group.locator("input[data-pathway-id='10']")).not_to_be_checked()
     assert enabled_ids[-1] == {11, 13}
+    with page.expect_response("**/fragments/hypothetical-spectrogram?*"):
+        ion.select_option(label="qh")
+    expect(neutral.locator("option:checked")).to_have_text("Without symmetry")
+    expect(ion).to_have_value("15")
+    assert enabled_ids[-1] == {11, 15}
     with page.expect_response("**/fragments/hypothetical-spectrogram?*"):
         group.get_by_role("checkbox").uncheck()
     assert enabled_ids[-1] == {11}
     data = page.locator("form").evaluate("el => Array.from(new FormData(el))")
     restored = ExampleSettingsForm(form._request, formdata=FormData(data))
     restored_group = pathways_context(restored, 1, submitted=True)["pathway_groups"][0]
-    assert (restored_group["selected"], restored_group["enabled"]) == (13, 0)
+    assert (restored_group["selected"], restored_group["enabled"]) == (15, 0)
     legacy = [
         (name, value) for name, value in data if not name.endswith("-variant_selected")
     ]

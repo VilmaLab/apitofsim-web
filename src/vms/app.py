@@ -319,22 +319,28 @@ def group_pathways(pathways, clusters, *, submitted):
 
     result = []
     for variants in groups.values():
+        first_composition = composition(variants[0]["product1"][0])
         for variant in variants:
-            products = (variant["product1"][0], variant["product2"][0])
-            tags = [
-                display_text(clusters[id]["display"])
-                for id in products
-                if clusters[id]["display"]["variant"]
-            ]
-            variant["label"] = " + ".join(tags) or "Standard"
+            products = (variant["product1"], variant["product2"])
+            variant["products"] = (
+                products
+                if composition(products[0][0]) == first_composition
+                else products[::-1]
+            )
             variant["id"] = variant["form"].pathway.data
         variants.sort(
-            key=lambda variant: (variant["label"] != "Standard", variant["id"])
+            key=lambda variant: (
+                sum(
+                    bool(clusters[id]["display"]["variant"])
+                    for id, _ in variant["products"]
+                ),
+                variant["id"],
+            )
         )
-        labels = Counter(variant["label"] for variant in variants)
         for variant in variants:
-            if labels[variant["label"]] > 1:
-                variant["label"] += f" · Pathway {variant['id']}"
+            variant["product_choices"] = [
+                product_choices(variant, variants, clusters, index) for index in (0, 1)
+            ]
         enabled = [variant for variant in variants if variant["form"].enabled.data]
         selected = next(
             (
@@ -352,6 +358,32 @@ def group_pathways(pathways, clusters, *, submitted):
             {"variants": variants, "selected": selected["id"], "enabled": len(enabled)}
         )
     return result
+
+
+def product_choices(variant, variants, clusters, index):
+    """Offer product variants that preserve the other product."""
+    companion = variant["products"][1 - index]
+    product = variant["products"][index][0]
+    choices = {product: variant["id"]}
+    for candidate in variants:
+        if candidate["products"][1 - index] == companion:
+            choices.setdefault(candidate["products"][index][0], candidate["id"])
+    if len(choices) < 2:
+        return []
+    labels = {id: clusters[id]["display"]["variant"] or "Standard" for id in choices}
+    counts = Counter(labels.values())
+    return [
+        {
+            "product": id,
+            "pathway": choices[id],
+            "label": labels[id]
+            if counts[labels[id]] == 1
+            else f"{labels[id]} · Record {id}",
+        }
+        for id in sorted(
+            choices, key=lambda id: (labels[id] != "Standard", labels[id], id)
+        )
+    ]
 
 
 async def hypothetical_spectrogram_fragment(request):

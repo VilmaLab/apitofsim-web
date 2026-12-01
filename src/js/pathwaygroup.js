@@ -3,10 +3,17 @@ export default (active, enabled) => ({
     enabled,
     revealedEnergy: '',
 
+    chooseProduct(select) {
+        if (this.current_cluster === Number(select.dataset.productId)) {
+            this.current_cluster = Number(select.selectedOptions[0].dataset.productId);
+        }
+        this.active_cluster = null;
+        this.chooseVariant(select.value, this.enabled > 0);
+    },
+
     chooseVariant(id, checked) {
         this.active = id;
         this.enabled = Number(checked);
-        if (this.$refs.variant) this.$refs.variant.value = id;
         for (const control of this.$refs.toggles.querySelectorAll('input[type="checkbox"]')) {
             control.checked = checked && control.dataset.pathwayId === id;
         }
