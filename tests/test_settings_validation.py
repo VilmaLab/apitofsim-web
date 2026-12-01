@@ -166,7 +166,10 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
         (4, "1B1A", {"data-charge": -1}),
     ]
     options = {
-        id: {**cluster_display(name, attrs["data-charge"]), "pathway_count": id}
+        id: {
+            **cluster_display(name, attrs["data-charge"]),
+            "pathway_count": 10 if id == 4 else id,
+        }
         for id, name, attrs in form.cluster.choices[1:]
     }
     for option in options.values():
@@ -194,16 +197,39 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
     dialog = page.get_by_role("dialog", name="Choose a cluster")
     search = dialog.get_by_role("searchbox", name="Search clusters")
     expect(search).to_be_focused()
-    expect(dialog.locator("[data-cluster-option]:visible")).to_have_count(4)
-    expect(dialog.get_by_role("columnheader")).to_have_text(
-        ["cluster name", "extra", "source", "# pathways"]
+    rows = dialog.locator("[data-cluster-option]:visible")
+    expect(rows).to_have_count(4)
+    pathways_heading = dialog.get_by_role("columnheader", name="# pathways", exact=True)
+    pathways_heading.get_by_role("button").click()
+    expect(pathways_heading).to_have_attribute("aria-sort", "ascending")
+    expect(rows.locator("td:last-child")).to_have_text(["1", "2", "3", "10"])
+    pathways_heading.get_by_role("button").click()
+    expect(pathways_heading).to_have_attribute("aria-sort", "descending")
+    expect(rows.locator("td:last-child")).to_have_text(["10", "3", "2", "1"])
+
+    source_heading = dialog.get_by_role("columnheader", name="source", exact=True)
+    source_heading.get_by_role("button").click()
+    expect(source_heading).to_have_attribute("aria-sort", "ascending")
+    expect(rows.locator("td:nth-child(3)")).to_have_text(
+        ["Alfaouri 2022", "Besel 2020", "Besel 2020", "Besel 2020"]
     )
+    extra_heading = dialog.get_by_role("columnheader", name="extra", exact=True)
+    extra_heading.get_by_role("button").click()
+    expect(rows.locator("td:nth-child(2)")).to_have_text(["—", "—", "—", "qh"])
+    name_heading = dialog.get_by_role("columnheader", name="cluster name", exact=True)
+    name_heading.get_by_role("button").click()
+    expect(rows.first).to_have_attribute("data-cluster-option", "4")
+    expect(rows.last).to_have_attribute("data-cluster-option", "3")
     expect(dialog.get_by_role("button", name="Select", exact=False)).to_have_count(0)
     empty_results = dialog.get_by_text("No clusters match these filters.")
     expect(empty_results).to_be_hidden()
 
     bisulfate = dialog.get_by_role("checkbox", name="bisulfate", exact=False)
     ammonia = dialog.get_by_role("checkbox", name="ammonia NH₃")
+    expect(bisulfate.locator("..").get_by_text("HSO₄⁻", exact=True)).to_have_class(
+        re.compile("bg-rose-50")
+    )
+    expect(ammonia.locator("..").locator("sub")).to_have_count(0)
     bisulfate.check()
     expect(dialog.locator("[data-cluster-option]:visible")).to_have_count(3)
     ammonia.check()
@@ -239,9 +265,12 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
     expect(dialog).to_be_visible()
     expect(result.locator("sub")).to_have_text(["2", "2"])
     expect(pill).to_have_class(re.compile("bg-rose-50"))
-    result.get_by_role("cell", name="2", exact=True).last.click()
+    result.get_by_role("cell").first.click(position={"x": 2, "y": 2})
     expect(dialog).to_be_hidden()
     expect(page.get_by_role("button", name="Change cluster")).to_be_focused()
+    expect(page.get_by_role("button", name="Change cluster")).not_to_contain_text(
+        "Besel 2020"
+    )
     expect(page.locator("#cluster")).to_have_value("2")
     expect(page.locator("#pathways-target")).to_have_text("Updated pathways")
     assert requested == ["2"]

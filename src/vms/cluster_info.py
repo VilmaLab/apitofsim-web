@@ -85,22 +85,24 @@ def cluster_provenance(name):
 
 
 def display_text(display):
-    extra = " · ".join(
-        filter(None, (display["source"], display["variant"], display.get("record")))
-    )
-    return f"{display['text']} ({extra})"
+    extra = " · ".join(filter(None, (display["variant"], display.get("record"))))
+    return f"{display['text']} ({extra})" if extra else display["text"]
 
 
-def cluster_displays(ase_db, rows):
-    """Provide distinct source or variant labels for identical compositions."""
+def cluster_displays(ase_db, rows, *, separate_sources=False):
+    """Distinguish records with identical display labels."""
     entries = [
         (id, read_cluster_display(ase_db, name, charge, ase_id))
         for id, name, charge, ase_id in rows
     ]
 
-    duplicates = Counter(display_text(display) for _, display in entries)
+    def label_key(display):
+        source = display["source"] if separate_sources else None
+        return display["text"], display["variant"], source
+
+    duplicates = Counter(label_key(display) for _, display in entries)
     for id, display in entries:
-        if duplicates[display_text(display)] > 1:
+        if duplicates[label_key(display)] > 1:
             display["record"] = f"Record {id}"
     return dict(entries)
 

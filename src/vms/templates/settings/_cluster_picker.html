@@ -1,4 +1,4 @@
-{% from "ui/_cluster_label.html" import cluster_label %}
+{% from "ui/_cluster_label.html" import cluster_label, molecule_pill %}
 {% from "ui/_tooltip.html" import tooltip %}
 
 {% macro count_range(key, label, bounds) %}
@@ -16,6 +16,18 @@
             {% endfor %}
         </div>
     </fieldset>
+{% endmacro %}
+
+{% macro sort_heading(column, label, layout='') %}
+    <th scope="col" :aria-sort="sortColumn === '{{ column }}' ? sortDirection : null"
+        class="px-1.5 py-2 sm:px-2 {{ layout }}">
+        <button type="button" @click="sortRows('{{ column }}')"
+                class="cursor-pointer rounded text-inherit hover:text-blue-700 focus-visible:outline-2">
+            {{ label }}
+            <span aria-hidden="true" class="inline-block text-[0.7em] text-gray-600"
+                  x-text="sortColumn === '{{ column }}' ? (sortDirection === 'ascending' ? '▲' : '▼') : '↕'"></span>
+        </button>
+    </th>
 {% endmacro %}
 
 {% set field_attrs = {
@@ -119,7 +131,7 @@
                                     {% for part in molecule_filters %}
                                         <label class="flex cursor-pointer items-start gap-2 py-0.5 text-sm">
                                             <input type="checkbox" x-model="molecules" value="{{ part.text }}" class="mt-1 shrink-0">
-                                            <span>{{ part.common_name or part.text }}{% if part.common_name %} <span class="whitespace-nowrap text-gray-600">{{ part.text }}</span>{% endif %}</span>
+                                            <span>{% if part.common_name %}{{ part.common_name }} {% endif %}{{ molecule_pill(part, interactive=false, show_count=false) }}</span>
                                         </label>
                                     {% endfor %}
                                 </div>
@@ -132,30 +144,31 @@
                         <table class="w-full text-sm">
                             <thead class="sticky top-0 z-30 bg-white">
                                 <tr class="border-b border-gray-300 text-left text-xs text-gray-700 sm:text-sm">
-                                    <th scope="col" class="w-full px-1.5 py-2 sm:px-2">cluster name</th>
-                                    <th scope="col" class="px-1.5 py-2 sm:px-2">extra</th>
-                                    <th scope="col" class="px-1.5 py-2 sm:px-2">source</th>
-                                    <th scope="col" class="px-1.5 py-2 text-right sm:px-2 sm:whitespace-nowrap"># pathways</th>
+                                    {{ sort_heading('name', 'cluster name', 'w-full') }}
+                                    {{ sort_heading('variant', 'extra') }}
+                                    {{ sort_heading('source', 'source') }}
+                                    {{ sort_heading('pathways', '# pathways', 'text-right sm:whitespace-nowrap') }}
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-gray-200">
+                            <tbody x-ref="rows" class="divide-y divide-gray-200">
                             {% for choice in choices if choice.value %}
                                 {% set option = cluster_options[choice.value|int] %}
-                                <tr class="cursor-pointer focus-within:bg-blue-50 has-[td:not(:first-child):hover]:bg-blue-50"
+                                <tr class="cursor-pointer hover:bg-blue-50 focus-within:bg-blue-50"
                                     data-cluster-option="{{ choice.value }}" data-charge="{{ choice.render_kw['data-charge'] }}"
+                                    data-name="{{ option.text }}"
                                     data-source="{{ option.source }}" data-variant="{{ option.variant or 'none' }}"
                                     data-pathways="{{ option.pathway_count }}" data-size="{{ option.molecule_count }}"
                                     data-molecules="{{ option.constituents|map(attribute='text')|join(' ') }}"
                                     data-search="{{ [option.text, option.source, option.variant or '', option.name or '', option.constituents|map(attribute='common_name')|join(' ')]|join(' ') }}"
-                                    @click="if (!$event.target.closest('td:first-child')) choose($el.dataset.clusterOption)"
+                                    @click="if (!$event.target.closest('[data-molecule-tooltip]')) choose($el.dataset.clusterOption)"
                                     :class="{ 'bg-blue-50': selected === $el.dataset.clusterOption }"
                                     x-show="matchingIds.includes($el.dataset.clusterOption)">
-                                    <td class="cursor-default px-1.5 py-2 sm:px-2">{{ cluster_label(option, metadata=false) }}</td>
+                                    <td class="px-1.5 py-2 sm:px-2">{{ cluster_label(option, metadata=false) }}</td>
                                     <td class="px-1.5 py-2 text-xs sm:px-2 sm:text-sm">{{ option.variant or '—' }}{% if option.record %} · {{ option.record }}{% endif %}</td>
                                     <td class="px-1.5 py-2 text-xs whitespace-nowrap sm:px-2 sm:text-sm">
                                         <button type="button"
                                                 :aria-current="selected === $el.closest('tr').dataset.clusterOption ? 'true' : null"
-                                                aria-label="Choose {{ choice.label }}"
+                                                aria-label="Choose {{ choice.label }}, {{ option.source }}"
                                                 class="cursor-pointer rounded text-left focus-visible:outline-2">{{ option.source }}</button>
                                     </td>
                                     <td class="px-1.5 py-2 text-right tabular-nums sm:px-2">{{ option.pathway_count }}</td>

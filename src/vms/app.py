@@ -73,7 +73,9 @@ def selectable_clusters():
         "FROM pathway GROUP BY cluster_id) p ON c.id = p.cluster_id"
     ).fetchall()
     displays = cluster_displays(
-        db.ase_db, ((id, name, charge, ase_id) for id, name, charge, ase_id, _ in rows)
+        db.ase_db,
+        ((id, name, charge, ase_id) for id, name, charge, ase_id, _ in rows),
+        separate_sources=True,
     )
     for id, _, _, _, pathway_count in rows:
         display = displays[id]

@@ -2,6 +2,8 @@ function normalize(text) {
     return text.normalize('NFKC').replaceAll(/[−⁻]/g, '-').toLowerCase();
 }
 
+const labelOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
 export default (bounds) => ({
     enhanced: false,
     selected: '',
@@ -14,6 +16,8 @@ export default (bounds) => ({
     variant: '',
     ranges: { ...bounds },
     matchingIds: [],
+    sortColumn: '',
+    sortDirection: 'ascending',
 
     init() {
         this.$nextTick(() => {
@@ -42,6 +46,18 @@ export default (bounds) => ({
         range[endpoint] = value;
         if (range[0] > range[1]) range[1 - endpoint] = value;
         this.ranges[key] = range;
+    },
+
+    sortRows(column) {
+        this.sortDirection = this.sortColumn === column && this.sortDirection === 'ascending'
+            ? 'descending' : 'ascending';
+        this.sortColumn = column;
+        const direction = this.sortDirection === 'ascending' ? 1 : -1;
+        const body = this.$refs.rows;
+        const rows = Array.from(body.rows);
+        rows.sort((a, b) => direction *
+            labelOrder.compare(normalize(a.dataset[column]), normalize(b.dataset[column])));
+        Alpine.mutateDom(() => body.append(...rows));
     },
 
     resetFilters() {
