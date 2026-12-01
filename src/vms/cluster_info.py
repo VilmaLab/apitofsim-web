@@ -4,9 +4,11 @@ import warnings
 from io import StringIO, UnsupportedOperation
 
 from ase.io import write as ase_write
-from molify import ase2rdkit
 from rdkit import Chem as rdchem
 from rdkit.Chem import Draw as rddraw
+from rdkit.Chem import rdDepictor
+
+from .cluster_structure import STRUCTURE_KEY, infer_structure, molecule_from_structure
 
 
 def ase_write_string(atoms, format):
@@ -58,20 +60,26 @@ def enrich_cluster(ase_db, cluster):
     cluster["has_ase"] = cluster["ase_mol_id"] is not None
     if not cluster["has_ase"]:
         return
-    atoms = ase_db.get_atoms(cluster["ase_mol_id"])
+    row = ase_db.get(cluster["ase_mol_id"])
+    atoms = row.toatoms()
     cluster["formula"] = atoms.get_chemical_formula()
     cluster["symbols"] = str(atoms.symbols)
     cluster["ase_xyz"] = ase_write_string(atoms, "xyz")
     cluster["ase_cube"] = ase_write_string(atoms, "cube")
     try:
-        rdkit_atoms = ase2rdkit(atoms)
-    except ValueError as e:
-        cluster["conversion_error"] = e.args[0]
+        charge = cluster["charge"]
+        structure = row.data.get(STRUCTURE_KEY)
+        if structure is None:
+            structure = infer_structure(atoms, charge)
+        rdkit_atoms = molecule_from_structure(atoms, structure, charge)
+    except (KeyError, TypeError, ValueError) as e:
+        cluster["conversion_error"] = str(e)
         cluster["has_rdkit"] = False
     else:
         cluster["has_rdkit"] = True
         cluster["smiles"] = rdchem.MolToSmiles(rdkit_atoms)
         cluster["rd_molblock"] = rdchem.MolToMolBlock(rdkit_atoms)
+        rdDepictor.Compute2DCoords(rdkit_atoms)
         cluster["rd_png"] = rddraw_html(rdkit_atoms, size=(400, 400))
         cluster["rd_svg"] = rddraw_html(rdkit_atoms, size=(400, 400), image_type="svg")
         try:

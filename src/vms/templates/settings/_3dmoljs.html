@@ -6,9 +6,10 @@
             let viewer = $3Dmol.createViewer(element, {
                 backgroundColor: "white"
             });
-            let molblock = `{{ cluster }}`;
+            let molblock = {{ cluster | tojson }};
             viewer.addModel(molblock, "{{ format }}");
             viewer.setStyle({}, {stick:{}});
+            viewer.setStyle({bonds: 0}, {sphere:{scale: 0.3}});
             {% if show_atom_indices %}
                 viewer.addPropertyLabels("index",{not:{elem:'H'}}, {
                     fontColor:'black',
