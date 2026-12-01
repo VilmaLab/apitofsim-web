@@ -1,6 +1,7 @@
 import AlpineModule from 'alpinejs'
 import HtmxModule from 'htmx.org'
 import 'htmx-ext-sse'
+import '@rcarls/rc-range-slider/define';
 import $3DmolModule from '3dmol';
 import {UnitSystem as UnitSystemCls} from './unitsystem.ts';
 import clusterpicker from './clusterpicker.js';

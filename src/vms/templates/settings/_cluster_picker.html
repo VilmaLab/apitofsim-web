@@ -5,16 +5,18 @@
     <fieldset class="mt-4">
         <legend class="text-sm font-semibold">{{ label }}</legend>
         <output class="block text-sm tabular-nums text-gray-700" x-text="ranges.{{ key }}.join(' – ')"></output>
-        <div class="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1 text-xs text-gray-700">
-            {% for endpoint, name in [(0, 'Min'), (1, 'Max')] %}
-                <label for="cluster-{{ key }}-{{ endpoint }}">{{ name }}</label>
-                <input id="cluster-{{ key }}-{{ endpoint }}" type="range" class="w-full min-w-0 accent-blue-700"
-                       aria-label="{{ label }}, {{ 'minimum' if endpoint == 0 else 'maximum' }}"
-                       min="{{ bounds[0] }}" max="{{ bounds[1] }}" :value="ranges.{{ key }}[{{ endpoint }}]"
-                       @input="setRange('{{ key }}', {{ endpoint }}, $el.valueAsNumber)"
+        <rc-range-slider id="cluster-{{ key }}" aria-label="{{ label }}"
+                         min="{{ bounds[0] }}" max="{{ bounds[1] }}" step="1"
+                         class="w-full [--rc-range-slider-accent:var(--color-blue-700)]"
+                         x-effect="$el.value = ranges.{{ key }}"
+                         @rc-range-slider-input="ranges.{{ key }} = $event.detail.value"
+                         {% if bounds[0] == bounds[1] %}disabled{% endif %}>
+            {% for endpoint, name in [(0, 'minimum'), (1, 'maximum')] %}
+                <input type="range" class="w-full accent-blue-700" aria-label="{{ label }}, {{ name }}"
+                       min="{{ bounds[0] }}" max="{{ bounds[1] }}" step="1" value="{{ bounds[endpoint] }}"
                        {% if bounds[0] == bounds[1] %}disabled{% endif %}>
             {% endfor %}
-        </div>
+        </rc-range-slider>
     </fieldset>
 {% endmacro %}
 
