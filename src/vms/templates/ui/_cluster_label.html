@@ -1,0 +1,38 @@
+{% from "ui/_tooltip.html" import tooltip_text %}
+
+{% macro molecule_pill(part, stop_click=false) -%}
+    {% set pill = "inline-flex items-baseline gap-1 whitespace-nowrap rounded-full bg-gray-100 px-2 py-0.5 leading-normal text-gray-900 hover:bg-gray-200" %}
+    {% if part.common_name %}
+        <span class="relative inline-flex" x-data="{ open: false, pinned: false }" x-id="['molecule-tooltip']"
+              @mouseenter="open = true" @mouseleave="if (!pinned) open = false"
+              @click.outside="open = false; pinned = false"
+              @keydown.escape.window="open = false; pinned = false">
+            <span class="{{ pill }} cursor-help focus-visible:bg-gray-200 focus-visible:outline-2" role="button" tabindex="0"
+                  :aria-describedby="$id('molecule-tooltip')"
+                  @focus="open = true" @blur="open = false; pinned = false"
+                  @click{{ '.stop' if stop_click else '' }}="open = pinned = true"
+                  @keydown.enter.prevent.stop="open = pinned = true"
+                  @keydown.space.prevent.stop="open = pinned = true">
+                {{ part.text }}{% if part.count > 1 %}<span class="text-sm text-gray-600">×{{ part.count }}</span>{% endif %}
+            </span>
+            {{ tooltip_text(part.common_name) }}
+        </span>
+    {% else %}
+        <span class="{{ pill }}">
+            {{ part.text }}{% if part.count > 1 %}<span class="text-sm text-gray-600">×{{ part.count }}</span>{% endif %}
+        </span>
+    {% endif %}
+{%- endmacro %}
+
+{% macro cluster_label(label, stop_click=false) -%}
+    {% if label.constituents %}
+        <span class="inline-flex min-w-0 flex-wrap items-center gap-1 align-middle" aria-label="{{ label.text }}">
+            {% for part in label.constituents %}{{ molecule_pill(part, stop_click) }}{% endfor %}
+            {% if label.variant %}
+                <span class="px-1 text-xs font-normal text-gray-600">{{ label.variant }}</span>
+            {% endif %}
+        </span>
+    {% else %}
+        {{ label.text|default(label, true)|default('', true) }}
+    {% endif %}
+{%- endmacro %}

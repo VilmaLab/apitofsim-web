@@ -31,8 +31,15 @@ from starlette.responses import HTMLResponse, RedirectResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette_wtf import CSRFProtectMiddleware, csrf_protect, csrf_token
+from wtforms.fields.choices import SelectChoice
 
-from .cluster_info import enrich_cluster
+from .cluster_info import (
+    cluster_display,
+    cluster_displays,
+    display_text,
+    enrich_cluster,
+    read_cluster_display,
+)
 from .configuration import recorded_settings
 from .db import DatabaseMiddleware, get_connection, open_result_db
 from .forms import (
@@ -57,6 +64,16 @@ def render_template(request, path, **context):
     return templates.TemplateResponse(request, path, context)
 
 
+def selectable_clusters():
+    db = get_connection()
+    rows = (
+        db.clusters_query(parents_only=True)
+        .select("id, common_name, charge, ase_mol_id")
+        .fetchall()
+    )
+    return cluster_displays(db.ase_db, rows)
+
+
 @csrf_protect
 async def settings(request):
     from time import time
@@ -79,13 +96,12 @@ async def settings(request):
         arguments = form.get_data()
         job_id = uuid4()
         result_db_path = job_result_path(job_id.hex)
+        display = selectable_clusters()[int(form.cluster.data)]
         status[job_id.hex] = {  # type: ignore
             "status": "pending",
             "owner": request.session.setdefault("job_owner", uuid4().hex),
-            "cluster_label": get_connection()
-            .clusters_df(parent=int(form.cluster.data))
-            .set_index("id")
-            .loc[int(form.cluster.data), "common_name"],
+            "cluster_label": display["text"],
+            "cluster_display": display,
             "submitted_at": datetime.now(timezone.utc).isoformat(),
             "counts": {"requested": int(arguments["config"]["N"]), "completed": 0},
             "arguments": arguments,
@@ -109,12 +125,28 @@ async def settings(request):
     ):
         context = pathways_context(form, int(form.cluster.data), submitted=True)
     form_errors, field_errors = settings_errors(form)
+    cluster_options = selectable_clusters()
+    form.cluster.choices = [
+        SelectChoice(
+            value, display_text(cluster_options[int(value)]) if value else label, attrs
+        )
+        for value, label, _, attrs in form.cluster.iter_choices()
+    ]
+    molecules = {
+        part["text"]: part
+        for option in cluster_options.values()
+        for part in option["constituents"]
+    }
     return render_template(
         request,
         "settings/settings.html",
         form=form,
         form_errors=form_errors,
         field_errors=field_errors,
+        cluster_options=cluster_options,
+        molecule_filters=sorted(
+            molecules.values(), key=lambda part: (part["common_name"], part["text"])
+        ),
         **context,
     )
 
@@ -174,6 +206,10 @@ async def pathways_fragment(request):
     form = await SettingsForm.from_formdata(request)
     if "cluster" not in request.query_params:
         raise HTTPException(400, detail="Missing cluster parameter")
+    if not request.query_params["cluster"]:
+        return render_template(
+            request, "settings/_render_pathways.html", primary_cluster=None
+        )
 
     try:
         cluster_id = int(request.query_params["cluster"])
@@ -190,8 +226,7 @@ def pathways_context(form, cluster_id, *, submitted=False, details=True):
     clusters = {}
     for cluster in cluster_df.itertuples():
         cluster = cluster._asdict()
-        if details:
-            enrich_cluster(db.ase_db, cluster)
+        enrich_cluster(db.ase_db, cluster, details=details)
         clusters[cluster["id"]] = cluster
     pathways_relations = db.pathways_query(parent=cluster_id).fetchdf()
     pathways = []
@@ -239,6 +274,7 @@ def pathways_context(form, cluster_id, *, submitted=False, details=True):
     return dict(
         pathways=pathways,
         clusters=clusters.values(),
+        cluster_labels={id: cluster["display"] for id, cluster in clusters.items()},
         mass_spectrogram=(
             hypothetical_spectrogram(plot_df["id"], plot_df["atomic_mass"])
             if details
@@ -303,6 +339,7 @@ async def jobs(request):
         {
             **info,
             "jobid": jobid,
+            "cluster_display": job_cluster_label(info),
             "sidecar_missing": result_sidecar_missing(info),
             "result_missing": result_db_missing(info),
         }
@@ -386,21 +423,23 @@ def result_job(jobid):
 
 
 def job_cluster_label(job):
+    if display := job.get("cluster_display"):
+        return display
     if label := job.get("cluster_label"):
-        return label
+        return cluster_display(label, None)
     cluster_id = job.get("result", {}).get("cluster") or job.get("failure", {}).get(
         "cluster_id"
     )
     if cluster_id is not None:
+        db = get_connection()
         cluster = (
-            get_connection()
-            .clusters_query()
+            db.clusters_query()
             .filter(ColumnExpression("id") == ConstantExpression(cluster_id))
-            .select("common_name")
+            .select("common_name, charge, ase_mol_id")
             .fetchone()
         )
         if cluster:
-            return cluster[0]
+            return read_cluster_display(db.ase_db, *cluster)
         return f"Cluster {cluster_id}"
     return None
 
@@ -547,12 +586,21 @@ async def transmissioncalc(request):
         counts["input_clusters"] = counts["output_clusters_total"] / total_intensity
 
     clusters = []
+    db = get_connection()
+    names = df.loc[df["intensity"] != 0, "product_name"].unique().tolist()
+    labels = {
+        name: read_cluster_display(db.ase_db, name, charge, ase_id)
+        for name, charge, ase_id in db.db.execute(
+            "SELECT common_name, charge, ase_mol_id FROM cluster WHERE common_name = ANY(?)",
+            [names],
+        ).fetchall()
+    }
     for _, row in df.iterrows():
         if row["intensity"] == 0:
             continue
         clusters.append(
             {
-                "cluster": row["product_name"],
+                "cluster": labels.get(row["product_name"], row["product_name"]),
                 "mass": row["atomic_mass"],
                 "count": (
                     counts["input_clusters"] * row["intensity"]

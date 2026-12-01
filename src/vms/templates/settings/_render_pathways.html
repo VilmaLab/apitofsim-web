@@ -1,4 +1,5 @@
 {% from "settings/_3dmoljs.html" import cluster_3dmol %}
+{% from "ui/_cluster_label.html" import cluster_label %}
 
 {% macro cluster_diagram(cluster) %}
     <div class="min-w-0" x-show="current_cluster == {{ cluster.id }}">
@@ -62,7 +63,7 @@
 
 {% macro cluster_details(cluster) %}
     <div class="min-w-0" x-show="current_cluster == {{ cluster.id }}">
-        <h3 class="mb-2 text-lg font-medium">{{ cluster.common_name }}</h3>
+        <h3 class="mb-2 text-lg font-medium">{{ cluster_label(cluster.display|default(cluster.common_name)) }}</h3>
         {% if cluster.conversion_error %}
             <p class="mb-2 text-sm text-amber-800">Some values are missing due to an error converting from ase to rdkit. {{ cluster.conversion_error }}</p>
         {% endif %}
@@ -119,14 +120,15 @@
 {% endmacro %}
 
 {% macro cluster_link(id, name) %}
-    <a
-        href="#"
-        class="px-2 py-1 rounded-lg box-decoration-clone"
-        @mouseover="active_cluster = {{ id }}"
-        @mouseout="active_cluster = null"
-        @click.prevent="current_cluster = {{ id }}"
-        :class="active_cluster == {{ id }} ? 'bg-blue-700 text-white' : (current_cluster == {{ id }} ? 'text-gray-900 bg-gray-200' : 'bg-gray-100')"
-    >{{ name }}</a>
+    {% set label = cluster_labels[id]|default(name) %}
+    <span class="relative inline-flex cursor-pointer items-center rounded-lg px-1.5 py-0.5"
+          @mouseenter="active_cluster = {{ id }}" @mouseleave="active_cluster = null"
+          @click="current_cluster = {{ id }}"
+          :class="active_cluster == {{ id }} ? 'ring-1 ring-blue-400' : (current_cluster == {{ id }} ? 'ring-1 ring-gray-400' : '')">
+        <button type="button" class="absolute inset-0 rounded-lg focus-visible:outline-2"
+                aria-label="Inspect {{ label.text|default(name) }}"></button>
+        <span class="relative">{{ cluster_label(label) }}</span>
+    </span>
 {% endmacro %}
 
 {% if primary_cluster is none %}
@@ -153,7 +155,7 @@
                         {{ pathway.form.enabled(
                             class_="mt-1 size-5 shrink-0",
                             x_model="enabled",
-                            aria_label="Enable pathway " ~ pathway.cluster[1] ~ " to " ~ pathway.product1[1] ~ " and " ~ pathway.product2[1],
+                            aria_label="Enable pathway " ~ cluster_labels[pathway.cluster[0]].text ~ " to " ~ cluster_labels[pathway.product1[0]].text ~ " and " ~ cluster_labels[pathway.product2[0]].text,
                             hx_get="/fragments/hypothetical-spectrogram",
                             hx_target="#mass-spectrogram",
                             hx_include="[name^=pathways-], [name=cluster]"

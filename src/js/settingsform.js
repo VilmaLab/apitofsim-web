@@ -99,7 +99,8 @@ export default (errors, voltageDefaults, voltagesEdited) => ({
         this.$nextTick().then(() => new Promise(requestAnimationFrame)).then(() => {
             const control = invalid.find(control => panel.contains(control));
             if (control) {
-                control.focus();
+                const trigger = control.id === 'cluster' && this.$el.querySelector('#cluster-picker-trigger');
+                (trigger || control).focus();
                 control.reportValidity();
             } else {
                 this.$el.querySelector(`a[href="#${name}"]`).focus();

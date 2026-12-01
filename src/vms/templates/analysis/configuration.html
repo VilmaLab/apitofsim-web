@@ -1,3 +1,5 @@
+{% from "ui/_cluster_label.html" import cluster_label as render_cluster %}
+
 {% macro row(label, value) %}
     <dt class="font-medium">{{ label }}</dt>
     <dd class="mb-2 break-words sm:mb-0">{{ value }}</dd>
@@ -24,13 +26,15 @@
     {% endif %}
     <section>
         <h2 class="mb-3 text-xl font-semibold">Cluster</h2>
-        <p>{{ cluster_label }}</p>
+        <p>{{ render_cluster(cluster_label) }}</p>
         {% if pathways %}
             <h3 class="mt-4 mb-2 font-semibold">Fragmentation pathways</h3>
             <ul class="space-y-2">
                 {% for pathway in pathways %}
                     <li>
-                        {{ pathway.cluster[1] }} → {{ pathway.product1[1] }} + {{ pathway.product2[1] }}
+                        {{ render_cluster(cluster_labels[pathway.cluster[0]]) }}
+                        → {{ render_cluster(cluster_labels[pathway.product1[0]]) }}
+                        + {{ render_cluster(cluster_labels[pathway.product2[0]]) }}
                         <span class="ml-2 text-sm text-gray-700">{{ 'Enabled' if pathway.form.enabled.data else 'Disabled' }}</span>
                         {% if pathway.form.fragmentation_energy.data is not none %}
                             <p class="text-sm text-gray-700">Entered fragmentation energy {{ pathway.form.fragmentation_energy.data }} E<sub>h</sub> (unused by the simulator)</p>

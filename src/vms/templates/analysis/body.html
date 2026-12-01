@@ -1,5 +1,6 @@
 {% from "ui/_lightbox.html" import lightbox with context %}
 {% from "ui/_tabs.html" import tab_container, tab_list, tab, tab_content_sse %}
+{% from "ui/_cluster_label.html" import cluster_label as render_cluster %}
 
 <div
     class="tab-page"
@@ -34,7 +35,7 @@
             {# {{ skimmer|safe }} #}
         {% endcall %}
         <div x-show="current_tab == 'apitof'" name="apitof" class="p-2 roomy:p-4 rounded-lg bg-gray-50" role="tabpanel">
-            {% if cluster_label %}<p class="mx-4 mt-4 text-xl font-semibold">{{ cluster_label }}</p>{% endif %}
+            {% if cluster_label %}<p class="mx-4 mt-4 text-xl font-semibold">{{ render_cluster(cluster_label) }}</p>{% endif %}
             <div sse-swap="apitof"></div>
             <div class="m-4">
                 <a class="px-4 py-3 bg-gray-50 hover:text-gray-900 hover:bg-gray-100 inline-block my-2" @click="log_open = !log_open" href="#">Toggle log</a>

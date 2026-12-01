@@ -10,7 +10,11 @@ from rdkit import Chem
 
 from vms import cluster_info
 from vms.app import templates
-from vms.cluster_structure import STRUCTURE_KEY, prepare_cluster_structures
+from vms.cluster_structure import (
+    CONSTITUENTS_KEY,
+    STRUCTURE_KEY,
+    prepare_cluster_structures,
+)
 
 
 @pytest.fixture
@@ -58,6 +62,9 @@ def test_prepared_structures_supply_the_3d_molblock(
             molecule.GetConformer().GetPositions(), row.positions
         )
     assert cluster_database.get(1).data["source"] == "nitrate fixture"
+    assert cluster_database.get(1).data[CONSTITUENTS_KEY] == [
+        {"formula": "NO3", "charge": -1, "common_name": "nitrate", "count": 1}
+    ]
 
 
 def test_charge_validation_happens_before_writes(tmp_path, cluster_database):
@@ -69,6 +76,52 @@ def test_charge_validation_happens_before_writes(tmp_path, cluster_database):
     ):
         prepare_cluster_structures(tmp_path)
     assert STRUCTURE_KEY not in cluster_database.get(1).data
+    assert CONSTITUENTS_KEY not in cluster_database.get(1).data
+
+
+def test_unresolved_parent_uses_bond_orders_from_a_fragmentation_product(
+    tmp_path, cluster_database, monkeypatch
+):
+    ethene = Atoms(
+        "C2H4",
+        positions=[
+            (-0.67, 0, 0),
+            (0.67, 0, 0),
+            (-1.20, 0.94, 0),
+            (-1.20, -0.94, 0),
+            (1.20, 0.94, 0),
+            (1.20, -0.94, 0),
+        ],
+    )
+    structure = {
+        "bonds": [[0, 1, 2], [0, 2, 1], [0, 3, 1], [1, 4, 1], [1, 5, 1]],
+        "formal_charges": [0] * 6,
+    }
+    product = cluster_database.write(ethene, data={STRUCTURE_KEY: structure})
+    parent = cluster_database.write(ethene + Atoms("Br", positions=[(0, 0, 5)]))
+    with duckdb.connect(tmp_path / "database.duckdb") as db:
+        db.execute(
+            "INSERT INTO cluster VALUES (30, 'Ethene', ?, 0), (40, 'Cluster', ?, -1)",
+            [product, parent],
+        )
+        db.execute(
+            "CREATE TABLE pathway (cluster_id INTEGER, product1_id INTEGER, product2_id INTEGER)"
+        )
+        db.execute("INSERT INTO pathway VALUES (40, 30, 20)")
+
+    def unexpected_fallback(*args, **kwargs):
+        pytest.fail("The validated product supplies the parent fragment's bond orders")
+
+    monkeypatch.setattr(
+        "vms.cluster_structure.rdDetermineBonds.DetermineBondOrders",
+        unexpected_fallback,
+    )
+    assert prepare_cluster_structures(tmp_path) == 4
+    assert cluster_database.get(product).data[STRUCTURE_KEY] == structure
+    assert cluster_database.get(parent).data[STRUCTURE_KEY] == {
+        **structure,
+        "formal_charges": [0] * 6 + [-1],
+    }
 
 
 def test_rdkit_3d_viewer_loads_the_legacy_cluster_geometry(page, cluster_database):

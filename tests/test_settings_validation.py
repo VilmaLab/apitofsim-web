@@ -14,6 +14,7 @@ from starlette.testclient import TestClient
 from wtforms import FormField, SelectField
 
 from vms.app import app, instrument_fragment, pathways_context, templates
+from vms.cluster_info import cluster_display
 from vms.db import current_db
 from vms.forms import (
     SettingsForm,
@@ -124,7 +125,7 @@ def test_pathways_context_includes_only_selected_parent_and_products(form, clust
     assert [entry.name for entry in form.pathways] == ["pathways-0", "pathways-1"]
 
 
-def render(form):
+def render(form, **context):
     form_errors, field_errors = settings_errors(form)
     return templates.env.get_template("settings/settings.html").render(
         request=form._request,
@@ -132,21 +133,101 @@ def render(form):
         form_errors=form_errors,
         field_errors=field_errors,
         primary_cluster=None,
+        **context,
     )
 
 
-def load(page, form, hash="voltagecontrols"):
+def load(page, form, hash="voltagecontrols", **context):
     # A route preserves a real origin and hash without starting Ray.
     page.route(
         "http://testserver/",
         lambda route: route.fulfill(
-            body=render(form) if route.request.method == "GET" else "<h1>Submitted</h1>"
+            body=render(form, **context)
+            if route.request.method == "GET"
+            else "<h1>Submitted</h1>"
         ),
     )
     page.route("http://testserver/static/**", lambda route: route.abort())
     page.goto(f"http://testserver/#{hash}")
     page.add_style_tag(path=str(STATIC_CSS))
     page.add_script_tag(path=str(STATIC_JS))
+
+
+def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_variant(
+    page, form
+):
+    form.cluster.data = ""
+    form.cluster.choices = [
+        ("", ""),
+        (1, "2A_3SA_negative", {"data-charge": -1}),
+        (2, "2A_3SA_qh_negative", {"data-charge": -1}),
+        (3, "1A_1SA_positive", {"data-charge": 1}),
+        (4, "1B1A", {"data-charge": -1}),
+    ]
+    options = {
+        id: cluster_display(name, attrs["data-charge"])
+        for id, name, attrs in form.cluster.choices[1:]
+    }
+    molecules = {
+        part["text"]: part
+        for option in options.values()
+        for part in option["constituents"]
+    }
+    requested = []
+
+    def pathways(route):
+        requested.append(dict(parse_qsl(route.request.url.split("?", 1)[1]))["cluster"])
+        route.fulfill(body="Updated pathways")
+
+    page.route("http://testserver/fragments/pathways?*", pathways)
+    load(
+        page,
+        form,
+        "fragmentationpathways",
+        cluster_options=options,
+        molecule_filters=list(molecules.values()),
+    )
+    trigger = page.get_by_role("button", name="Choose cluster", exact=True)
+    trigger.click()
+    dialog = page.get_by_role("dialog", name="Choose a cluster")
+    search = dialog.get_by_role("searchbox", name="Search clusters")
+    expect(search).to_be_focused()
+    expect(dialog.locator("[data-cluster-option]:visible")).to_have_count(4)
+    empty_results = dialog.get_by_text("No clusters match these filters.")
+    expect(empty_results).to_be_hidden()
+
+    bisulfate = dialog.get_by_role("checkbox", name="bisulfate", exact=False)
+    ammonia = dialog.get_by_role("checkbox", name="ammonia NH₃")
+    bisulfate.check()
+    expect(dialog.locator("[data-cluster-option]:visible")).to_have_count(3)
+    ammonia.check()
+    expect(dialog.locator("[data-cluster-option]:visible")).to_have_count(2)
+    charge = dialog.get_by_label("Charge", exact=True)
+    charge.select_option(label="Positive")
+    expect(empty_results).to_be_visible()
+    charge.select_option(label="Negative")
+    search.fill("HSO4- qh")
+    result = dialog.locator("[data-cluster-option]:visible")
+    expect(result).to_have_count(1)
+    expect(empty_results).to_be_hidden()
+    pill = result.locator("[tabindex='0']").filter(has_text="HSO₄⁻")
+    pill.hover()
+    expect(result.get_by_role("tooltip", name="bisulfate")).to_be_visible()
+    pill.focus()
+    expect(result.get_by_role("tooltip", name="bisulfate")).to_be_visible()
+    result.get_by_role("button", name="Select", exact=False).click()
+    expect(dialog).to_be_hidden()
+    expect(page.get_by_role("button", name="Change cluster")).to_be_focused()
+    expect(page.locator("#cluster")).to_have_value("2")
+    expect(page.locator("#pathways-target")).to_have_text("Updated pathways")
+    assert requested == ["2"]
+
+    page.set_viewport_size({"width": 375, "height": 700})
+    page.get_by_role("button", name="Change cluster").click()
+    assert dialog.bounding_box()["width"] <= 375
+    search.press("Escape")
+    expect(dialog).to_be_hidden()
+    expect(page.locator("#cluster")).to_have_value("2")
 
 
 def assert_voltages(page, values):
