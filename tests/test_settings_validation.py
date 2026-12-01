@@ -244,14 +244,23 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
     source.select_option(label="Besel 2020")
     extra = dialog.get_by_label("Extra", exact=True)
     extra.select_option(label="qh")
-    minimum_pathways = dialog.get_by_role("slider", name="Number of pathways, minimum")
-    minimum_pathways.fill("3")
+    pathways_range = dialog.locator("rc-range-slider#cluster-pathways")
+    expect(pathways_range.get_by_role("slider")).to_have_count(2)
+    minimum_pathways = pathways_range.get_by_role(
+        "slider", name="Number of pathways, minimum"
+    )
+    minimum_pathways.press("ArrowRight")
+    minimum_pathways.press("ArrowRight")
     expect(empty_results).to_be_visible()
-    minimum_pathways.fill("2")
-    maximum_size = dialog.get_by_role("slider", name="Molecules per cluster, maximum")
-    maximum_size.fill("4")
+    minimum_pathways.press("ArrowLeft")
+    size_range = dialog.locator("rc-range-slider#cluster-size")
+    expect(size_range.get_by_role("slider")).to_have_count(2)
+    maximum_size = size_range.get_by_role(
+        "slider", name="Molecules per cluster, maximum"
+    )
+    maximum_size.press("ArrowLeft")
     expect(empty_results).to_be_visible()
-    maximum_size.fill("5")
+    maximum_size.press("ArrowRight")
     search.fill("HSO4-")
     result = dialog.locator("[data-cluster-option]:visible")
     expect(result).to_have_count(1)
@@ -281,6 +290,8 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
     dialog.get_by_role("button", name="Filters", exact=True).click()
     dialog.get_by_role("button", name="Reset filters").click()
     expect(dialog.locator("[data-cluster-option]:visible")).to_have_count(4)
+    expect(minimum_pathways).to_have_attribute("aria-valuenow", "1")
+    expect(maximum_size).to_have_attribute("aria-valuenow", "5")
     expect(dialog.get_by_role("button", name="NH₄⁺", exact=True)).to_have_class(
         re.compile("bg-emerald-50")
     )

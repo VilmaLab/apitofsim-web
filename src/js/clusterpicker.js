@@ -41,13 +41,6 @@ export default (bounds) => ({
         ).map(option => option.clusterOption);
     },
 
-    setRange(key, endpoint, value) {
-        const range = [...this.ranges[key]];
-        range[endpoint] = value;
-        if (range[0] > range[1]) range[1 - endpoint] = value;
-        this.ranges[key] = range;
-    },
-
     sortRows(column) {
         this.sortDirection = this.sortColumn === column && this.sortDirection === 'ascending'
             ? 'descending' : 'ascending';
