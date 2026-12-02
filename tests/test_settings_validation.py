@@ -398,6 +398,7 @@ def test_grouped_pathway_variants_keep_separate_form_records(
     )
     group = groups.filter(has=page.get_by_role("combobox", name="Variant for H₂SO₄"))
     expect(groups.filter(has_not=page.get_by_role("combobox"))).to_have_count(1)
+    expect(group.locator("input[type=checkbox]:visible")).to_have_count(1)
     neutral = group.get_by_role("combobox", name="Variant for H₂SO₄", exact=True)
     ion = group.get_by_role("combobox", name="Variant for HSO₄⁻ · NH₃", exact=True)
     expect(group.get_by_role("combobox")).to_have_count(2)
@@ -428,6 +429,7 @@ def test_grouped_pathway_variants_keep_separate_form_records(
     expect(neutral).to_have_value("13")
     assert group.evaluate("el => Alpine.$data(el).current_cluster") == 6
     expect(ion.locator("option:checked")).to_have_text("Standard")
+    expect(group.locator("input[type=checkbox]:visible")).to_have_count(1)
     expect(group.locator("input[data-pathway-id='13']")).to_be_checked()
     expect(group.locator("input[data-pathway-id='10']")).not_to_be_checked()
     assert enabled_ids[-1] == {11, 13}

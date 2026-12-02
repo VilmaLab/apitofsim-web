@@ -173,11 +173,11 @@
                                 ) }}
                             {% endif %}
                             {{ pathway.form.enabled(
-                                class_="block size-5",
+                                class_="size-5 " ~ ("" if pathway.id == group.selected else "hidden"),
                                 data_pathway_id=pathway.id,
-                                x_show="active === '" ~ pathway.id ~ "'",
                                 aria_label="Enable pathway " ~ cluster_labels[pathway.cluster[0]].text ~ " to " ~ cluster_labels[pathway.product1[0]].text ~ " and " ~ cluster_labels[pathway.product2[0]].text,
-                                **{'@change': "chooseVariant($el.dataset.pathwayId, $el.checked)"}
+                                **{':class': "{ hidden: active !== '" ~ pathway.id ~ "' }",
+                                   '@change': "chooseVariant($el.dataset.pathwayId, $el.checked)"}
                             ) }}
                         {% endfor %}
                     </div>
