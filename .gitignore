@@ -13,3 +13,4 @@ tests/server.log
 /.pytest_cache/
 /warnings_skimmer.dat
 /attic/
+/results/
