@@ -134,7 +134,7 @@ can be found on
                                     class="shrink-0 cursor-pointer rounded px-2 py-1 hover:bg-blue-100 focus-visible:outline-2">&times;</button>
                         </div>
                     </template>
-                    <div id="pathways-target" class="border-t border-gray-300 pt-4">
+                    <div id="pathways-target" class="border-t border-gray-300 pt-4" x-data="{ showDiagram: true, preferredDiagramMode: null }">
                         {% include "settings/_render_pathways.html" %}
                     </div>
                 {% endcall %}

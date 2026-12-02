@@ -128,7 +128,11 @@ def test_rdkit_3d_viewer_loads_the_legacy_cluster_geometry(page, cluster_databas
     cluster = {"id": 1, "ase_mol_id": 1, "charge": -1}
     cluster_info.enrich_cluster(cluster_database, cluster)
     template = templates.env.get_template("settings/_render_pathways.html")
-    diagram = template.make_module({"primary_cluster": None}).cluster_diagram(cluster)
+    module = template.make_module({"primary_cluster": None})
+    diagram = module.cluster_diagram(cluster)
+    other_diagram = module.cluster_diagram(
+        dict(cluster, id=2, rd_molblock=None, rd_svgacs=None)
+    )
     static = Path(__file__).resolve().parents[1] / "src/vms/static"
     page.route(
         "http://testserver/index.js",
@@ -145,7 +149,12 @@ def test_rdkit_3d_viewer_loads_the_legacy_cluster_geometry(page, cluster_databas
                 <link rel="stylesheet" href="/index.css">
                 <script src="/index.js" defer></script>
                 </head><body>
-                <div x-data="{{ showDiagram: true }}">{diagram}</div>
+                <div x-data="{{ showDiagram: true, preferredDiagramMode: null, current: 1 }}">
+                    <button @click="current = 1">First cluster</button>
+                    <button @click="current = 2">Second cluster</button>
+                    <div id="first-cluster" x-show="current === 1">{diagram}</div>
+                    <div id="second-cluster" x-show="current === 2">{other_diagram}</div>
+                </div>
                 </body>""",
         ),
     )
@@ -171,5 +180,17 @@ def test_rdkit_3d_viewer_loads_the_legacy_cluster_geometry(page, cluster_databas
     expect(diagram_svg).to_be_hidden()
     page.get_by_role("button", name="Show diagram").click()
     expect(diagram_svg).to_be_visible()
+    page.get_by_role("button", name="Hide diagram").click()
+    page.get_by_role("button", name="Second cluster").click()
+    second = page.locator("#second-cluster")
+    expect(second.get_by_role("button", name="Show diagram")).to_be_visible()
+    second.get_by_role("button", name="Show diagram").click()
+    expect(second.get_by_role("button", name="2D", exact=True)).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    page.get_by_role("button", name="First cluster").click()
+    expect(page.get_by_role("button", name="ACS", exact=True)).to_have_attribute(
+        "aria-pressed", "true"
+    )
     page.get_by_role("button", name="3D", exact=True).click()
     expect(canvas).to_be_visible()

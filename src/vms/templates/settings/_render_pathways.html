@@ -3,13 +3,13 @@
 {% macro cluster_diagram(cluster) %}
     {% set diagrams = [('3D', cluster.rd_molblock), ('2D', cluster.rd_svg), ('ACS', cluster.rd_svgacs)]|selectattr(1)|list %}
     {% if diagrams %}
-        <div class="mb-2" x-data="{ diagramMode: '{{ diagrams[0][0] }}' }">
+        <div class="mb-2" x-data="{ get diagramMode() { return {{ diagrams|map(attribute=0)|list|tojson|forceescape }}.includes(this.preferredDiagramMode) ? this.preferredDiagramMode : '{{ diagrams[0][0] }}' } }">
             <div class="relative mx-auto aspect-square w-full max-w-[400px] border border-gray-300 bg-white" x-show="showDiagram">
                 <div class="absolute top-1 right-1 z-10 flex overflow-hidden rounded border border-gray-300 bg-white text-xs font-semibold"
                      role="group" aria-label="Diagram controls">
                     {% for mode, _ in diagrams %}
                         <button type="button" class="min-h-7 border-r border-gray-300 px-2 hover:bg-gray-100 aria-pressed:bg-blue-700 aria-pressed:text-white"
-                                @click="diagramMode = '{{ mode }}'" :aria-pressed="diagramMode === '{{ mode }}'">{{ mode }}</button>
+                                @click="preferredDiagramMode = '{{ mode }}'" :aria-pressed="diagramMode === '{{ mode }}'">{{ mode }}</button>
                     {% endfor %}
                     <button type="button" class="inline-flex min-h-7 items-center px-2 hover:bg-gray-100"
                             aria-label="Hide diagram" x-ref="hideDiagram"
@@ -218,7 +218,7 @@
                 {{ mass_spectrogram|safe }}
             </div>
             <div id="species-details-panel" class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-2 lg:overflow-visible lg:border lg:border-gray-300 lg:bg-white xl:sticky xl:top-4 xl:col-start-3 xl:row-start-1 xl:block xl:self-start"
-                 role="tabpanel" aria-label="Details" x-data="{ showDiagram: true }"
+                 role="tabpanel" aria-label="Details"
                  :class="active_view == 'details' ? 'block' : 'hidden'">
                 {% for cluster in clusters %}
                     {{ cluster_details(cluster) }}
