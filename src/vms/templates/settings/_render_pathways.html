@@ -96,7 +96,7 @@
 
 {% macro cluster_link(id, name, choices=(), pathway_id=none, saved_variants=0) %}
     {% set label = cluster_labels[id]|default(name) %}
-    <span class="relative inline-flex cursor-pointer items-center rounded-lg px-1.5 py-0.5{% if choices %} pr-6 focus-within:ring-1 focus-within:ring-blue-400{% endif %}"
+    <span class="relative inline-flex min-w-0 cursor-pointer items-center rounded-lg px-1.5 py-0.5{% if choices %} pr-6 focus-within:ring-1 focus-within:ring-blue-400{% endif %}"
           @mouseenter="active_cluster = {{ id }}" @mouseleave="active_cluster = null"
           @click="if ($event.target.tagName !== 'SELECT') selectCluster({{ id }})"
           :class="active_cluster == {{ id }} ? 'ring-1 ring-blue-400' : (current_cluster == {{ id }} ? 'ring-1 ring-gray-400' : '')">
@@ -117,16 +117,18 @@
             </select>
             <span aria-hidden="true" class="pointer-events-none absolute right-2 size-2 -translate-y-0.5 rotate-45 border-r border-b border-gray-700"></span>
         {% endif %}
-        <span class="relative{% if choices %} pointer-events-none [&_[data-molecule-pill]]:pointer-events-auto{% endif %}">{{ cluster_label(label) }}</span>
+        <span class="relative min-w-0{% if choices %} pointer-events-none [&_[data-molecule-pill]]:pointer-events-auto{% endif %}">{{ cluster_label(label) }}</span>
     </span>
 {% endmacro %}
 
 {% macro reaction(pathway, saved_variants) %}
     {{ cluster_link(*pathway.cluster) }}
-    <span aria-hidden="true" class="text-red-600">→</span>
-    {{ cluster_link(*pathway.products[0], choices=pathway.product_choices[0], pathway_id=pathway.id, saved_variants=saved_variants) }}
-    <span aria-hidden="true">+</span>
-    {{ cluster_link(*pathway.products[1], choices=pathway.product_choices[1], pathway_id=pathway.id, saved_variants=saved_variants) }}
+    <span aria-hidden="true" class="shrink-0 text-red-600">→</span>
+    <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+        {{ cluster_link(*pathway.products[0], choices=pathway.product_choices[0], pathway_id=pathway.id, saved_variants=saved_variants) }}
+        <span aria-hidden="true">+</span>
+        {{ cluster_link(*pathway.products[1], choices=pathway.product_choices[1], pathway_id=pathway.id, saved_variants=saved_variants) }}
+    </div>
 {% endmacro %}
 
 {% if primary_cluster is none %}
@@ -186,7 +188,7 @@
                     <div class="flex min-w-0 flex-col gap-1">
                         <div data-pathway-reaction class="flex flex-1 items-center">
                             {% for pathway in group.variants %}
-                                <div class="flex min-w-0 flex-wrap items-center gap-1.5 leading-7" x-show="active === '{{ pathway.id }}'">
+                                <div class="flex min-w-0 items-center gap-1.5 leading-7" x-show="active === '{{ pathway.id }}'">
                                     {{ reaction(pathway, group.enabled) }}
                                 </div>
                             {% endfor %}
