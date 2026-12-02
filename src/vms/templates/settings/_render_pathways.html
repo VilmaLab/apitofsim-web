@@ -148,10 +148,12 @@
         }">
         <div class="order-2 min-w-0 lg:order-1 xl:col-start-2 xl:row-start-1 xl:w-fit xl:max-w-full xl:justify-self-center">
             <div class="flex flex-wrap items-center gap-2 border-b border-gray-200 py-3">
-                <span class="w-full text-sm font-medium text-gray-600 sm:w-28">Survival</span>
-                {{ cluster_link(*primary_cluster) }}
-                <span aria-hidden="true" class="text-gray-500">→</span>
-                {{ cluster_link(*primary_cluster) }}
+                <span class="shrink-0 text-sm font-medium text-gray-600 sm:w-28">Survival</span>
+                <div class="flex min-w-0 max-w-full items-center gap-2">
+                    {{ cluster_link(*primary_cluster) }}
+                    <span aria-hidden="true" class="shrink-0 text-gray-500">→</span>
+                    {{ cluster_link(*primary_cluster) }}
+                </div>
             </div>
             <div class="grid auto-rows-fr gap-2 pt-2">
             {% for group in pathway_groups %}
