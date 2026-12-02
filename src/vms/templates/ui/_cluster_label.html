@@ -1,7 +1,7 @@
 {% from "ui/_tooltip.html" import tooltip_text %}
 
 {% macro molecule_pill(part, interactive=true, filter=false) -%}
-    {% set pill = "whitespace-nowrap rounded-full px-1.5 py-px leading-tight sm:rounded-md" %}
+    {% set pill = "whitespace-nowrap rounded-full px-1 py-px leading-tight sm:rounded-md" %}
     {% set color = "bg-emerald-50 text-emerald-950 hover:bg-emerald-100 focus-visible:bg-emerald-100" if part.charge > 0 else
                    "bg-rose-50 text-rose-950 hover:bg-rose-100 focus-visible:bg-rose-100" if part.charge < 0 else
                    "bg-gray-100 text-gray-900 hover:bg-gray-200 focus-visible:bg-gray-200" %}
@@ -38,7 +38,7 @@
     {% else %}
         <span data-molecule-pill class="{{ pill }} {{ color }}"{% if part.common_name %} title="{{ part.common_name }}"{% endif %}>{{ part.text }}</span>
     {% endif %}
-    {% if part.count > 1 %}<sub class="-bottom-0.5 ml-0.5 text-xs leading-none text-gray-700">{{ part.count }}</sub>{% endif %}
+    {% if part.count > 1 %}<sub class="-bottom-1 text-xs leading-none text-gray-700">{{ part.count }}</sub>{% endif %}
     </span>
     {% endif %}
 {%- endmacro %}
