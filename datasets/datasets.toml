@@ -1,7 +1,13 @@
 [[pathways]]
+include_full_qc_source = true
 type = "csv"
 pathways_path = "alfaouri2022/pathways.csv"
 clusters_path = "alfaouri2022/clusters.csv"
+
+[pathways.metadata]
+name = "Alfaouri 2022"
+description = "Pathways and clusters from Alfaouri et al. 2022"
+citation = "Alfaouri, D., Passananti, M., Zanca, T., Ahonen, L.R., Kangasluoma, J., Kubečka, J., Myllys, N., & Vehkamäki, H. (2022). A study on the fragmentation of sulfuric acid and dimethylamine clusters inside an atmospheric pressure interface time-of-flight mass spectrometer. Atmospheric Measurement Techniques. [[doi]](https://doi.org/10.5194/amt-15-11-2022)"
 
 [pathways.clusters]
 default_source = "gaussian"
@@ -14,9 +20,14 @@ append_to_common_prefix = ".out"
 append_to_common_prefix = ".log"
 
 [[pathways]]
+include_full_qc_source = true
 type = "csv"
 pathways_path = "atomprod/pathways.csv"
 clusters_path = "atomprod/clusters.csv"
+
+[pathways.metadata]
+name = "Atom product"
+description = "Data demonstrating an atom-like product"
 
 [pathways.clusters]
 default_source = "orca_spectra"
@@ -32,9 +43,15 @@ append_to_common_prefix = ".log"
 ignore_unicode_errors = true
 
 [[pathways]]
+include_full_qc_source = true
 type = "csv"
 pathways_path = "besel2020/pathways.csv"
 clusters_path = "besel2020/clusters.csv"
+
+[pathways.metadata]
+name = "Besel 2020"
+description = "Pathways and clusters from Besel et al. 2020"
+citation = "Besel, V., Kubečka, J., Kurtén, T., & Vehkamäki, H. (2020). Impact of quantum chemistry parameter choices and cluster distribution model settings on modeled atmospheric particle formation rates. *The Journal of Physical Chemistry A, 124*(28), 5931–5943. [[doi]](https://doi.org/10.1021/acs.jpca.0c03984)"
 
 [pathways.clusters]
 default_source = "gaussian"
@@ -51,9 +68,14 @@ append_to_common_prefix = ".log"
 append_to_common_prefix = ".xyz"
 
 [[pathways]]
+include_full_qc_source = true
 type = "csv"
 pathways_path = "tunning/pathways.csv"
 clusters_path = "tunning/clusters.csv"
+
+[pathways.metadata]
+name = "Tunning"
+description = "Data used in tunning study"
 
 [pathways.clusters]
 default_source = "gaussian"

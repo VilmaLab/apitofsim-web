@@ -1,7 +1,12 @@
 [[pathways]]
+include_full_qc_source = true
 type = "csv"
 pathways_path = "atomprod/pathways.csv"
 clusters_path = "atomprod/clusters.csv"
+
+[pathways.metadata]
+name = "Atom product"
+description = "Data demonstrating an atom-like product"
 
 [pathways.clusters]
 default_source = "orca_spectra"
