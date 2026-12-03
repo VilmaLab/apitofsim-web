@@ -1,0 +1,50 @@
+<h2 class="mb-3 text-lg font-semibold">{{ name }}</h2>
+{% if metadata.description %}
+    <div class="mb-3">{% markdown %}{{ metadata.description }}{% endmarkdown %}</div>
+{% endif %}
+{% if metadata.citation %}
+    <h3 class="mb-1 font-semibold">Citation</h3>
+    <div class="mb-4">{% markdown %}{{ metadata.citation }}{% endmarkdown %}</div>
+{% endif %}
+<h3 class="mb-2 font-semibold">Field provenance</h3>
+{% if provenance %}
+    <table class="mb-4 w-full text-left text-sm [&_td]:align-top [&_td]:wrap-anywhere">
+        <thead>
+            <tr><th class="p-1">Field</th><th class="p-1">Source / expression</th></tr>
+        </thead>
+        <tbody>
+            {% for field, source in provenance.items() %}
+                <tr class="border-t border-gray-200">
+                    <td class="p-1">{{ field|replace('_', ' ')|capitalize }}</td>
+                    <td class="p-1 font-mono">{{ source }}</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% else %}
+    <p class="mb-4 text-gray-600">No field provenance available.</p>
+{% endif %}
+<h3 class="mb-2 font-semibold">Quantum chemistry outputs</h3>
+{% if outputs %}
+    <div x-data="{ outputTab: 0 }">
+        {% if outputs|length > 1 %}
+            <div role="tablist" aria-label="Quantum chemistry outputs" class="flex flex-wrap border-b border-gray-200">
+                {% for source, output in outputs %}
+                    <button type="button" role="tab" :aria-selected="outputTab === {{ loop.index0 }}"
+                            class="px-3 py-2 aria-selected:border-b-2 aria-selected:border-blue-700 aria-selected:font-semibold"
+                            @click="outputTab = {{ loop.index0 }}">
+                        {{ source|replace('orca', 'ORCA')|replace('gaussian', 'Gaussian')|replace('_', ' ') }}
+                    </button>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="mb-1 font-medium">{{ outputs[0][0]|replace('orca', 'ORCA')|replace('gaussian', 'Gaussian')|replace('_', ' ') }}</p>
+        {% endif %}
+        {% for source, output in outputs %}
+            <pre x-show="outputTab === {{ loop.index0 }}" role="tabpanel" tabindex="0"
+                 aria-label="{{ source }}" class="max-h-[40dvh] overflow-y-auto overscroll-contain whitespace-pre-wrap wrap-anywhere bg-gray-50 p-3 text-xs">{{ output }}</pre>
+        {% endfor %}
+    </div>
+{% else %}
+    <p class="text-gray-600">No full quantum chemistry outputs available.</p>
+{% endif %}

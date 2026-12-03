@@ -15,6 +15,7 @@ from uuid import uuid4
 
 import holoviews as hv
 import matplotlib
+import pandas as pd
 import sentry_sdk
 from apitofsim.api import ureg
 from apitofsim.transmission import TRANSMISSION_MODELS
@@ -232,9 +233,46 @@ async def pathways_fragment(request):
     )
 
 
+async def cluster_source_fragment(request):
+    row = (
+        get_connection()
+        .db.execute(
+            "SELECT common_name, import_info FROM cluster WHERE id = ?",
+            [request.path_params["cluster_id"]],
+        )
+        .fetchone()
+    )
+    if row is None:
+        raise HTTPException(404)
+    name, raw_info = row
+    info = json.loads(raw_info) if raw_info else {}
+    metadata = info.get("import_metadata") or {}
+    outputs = [
+        (source, data["src"])
+        for source, data in (info.get("sources") or {}).items()
+        if data.get("src")
+    ]
+    return render_template(
+        request,
+        "settings/_cluster_source.html",
+        name=metadata.get("name") or cluster_provenance(name)[0],
+        metadata=metadata,
+        provenance=info.get("provenance") or {},
+        outputs=outputs,
+    )
+
+
 def pathways_context(form, cluster_id, *, submitted=False, details=True):
     db = get_connection()
-    cluster_df = db.clusters_df(parent=cluster_id)
+    cluster_df = (
+        db.clusters_query(parent=cluster_id)
+        .select(
+            "* EXCLUDE (import_info), "
+            "json_extract_string(import_info, '$.import_metadata.name') AS source_name"
+        )
+        .fetchdf()
+        .replace({pd.NA: None})
+    )
     clusters = {}
     for cluster in cluster_df.itertuples():
         cluster = cluster._asdict()
@@ -759,6 +797,7 @@ app = Starlette(
     routes=[
         Route("/", settings, methods=["GET", "POST"]),
         Route("/fragments/pathways", pathways_fragment),
+        Route("/fragments/cluster-source/{cluster_id:int}", cluster_source_fragment),
         Route("/fragments/hypothetical-spectrogram", hypothetical_spectrogram_fragment),
         Route("/fragments/instrument", instrument_fragment),
         Route("/jobs", jobs),

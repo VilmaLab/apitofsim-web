@@ -1,3 +1,4 @@
+import json
 import re
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode
@@ -16,6 +17,7 @@ from wtforms import FormField, SelectField
 
 from vms.app import (
     app,
+    cluster_source_fragment,
     hypothetical_spectrogram_fragment,
     instrument_fragment,
     pathways_context,
@@ -84,7 +86,7 @@ def cluster_db():
     db.db.execute(
         "CREATE TABLE cluster (id INTEGER, common_name VARCHAR, atomic_mass DOUBLE, "
         "electronic_energy DOUBLE, ase_mol_id INTEGER, charge INTEGER DEFAULT -1, "
-        "vibrational_temperatures DOUBLE[])"
+        "vibrational_temperatures DOUBLE[], import_info JSON)"
     )
     db.db.execute(
         "INSERT INTO cluster (id, common_name, atomic_mass, electronic_energy, ase_mol_id) "
@@ -158,6 +160,73 @@ def load(page, form, hash="voltagecontrols", **context):
     page.goto(f"http://testserver/#{hash}")
     page.add_style_tag(path=str(STATIC_CSS))
     page.add_script_tag(path=str(STATIC_JS))
+
+
+def test_cluster_source_dialog(page, form, cluster_db):
+    info = {
+        "import_metadata": {
+            "name": "Example dataset",
+            "description": "Description with *emphasis*.",
+            "citation": "Example citation. [DOI](https://example.com)",
+        },
+        "provenance": {"electronic_energy": "orca.energy + gaussian.zero_point_energy"},
+        "sources": {
+            "gaussian": {"src": "Gaussian output <literal>"},
+            "orca": {"src": "ORCA output\n" + "x" * 1000},
+            "xyz": {"ase": "H2"},
+        },
+    }
+    cluster_db.db.execute(
+        "UPDATE cluster SET import_info = ? WHERE id = 1", [json.dumps(info)]
+    )
+    context = pathways_context(form, 1)
+    assert (
+        next(c for c in context["clusters"] if c["id"] == 1)["source_name"]
+        == "Example dataset"
+    )
+    assert "Gaussian output" not in render(form, **context)
+    client = TestClient(
+        Starlette(
+            routes=[
+                Route(
+                    "/fragments/cluster-source/{cluster_id:int}",
+                    cluster_source_fragment,
+                )
+            ]
+        )
+    )
+
+    def source(route):
+        token = current_db.set(cluster_db)
+        try:
+            response = client.get(route.request.url)
+        finally:
+            current_db.reset(token)
+        assert response.status_code == 200
+        route.fulfill(body=response.text)
+
+    page.route("http://testserver/fragments/cluster-source/*", source)
+    page.set_viewport_size({"width": 1000, "height": 900})
+    load(page, form, "fragmentationpathways", **context)
+    page.get_by_role("tab", name="Details").click()
+    page.get_by_role("link", name="Example dataset").click()
+    dialog = page.get_by_role("dialog", name="Cluster source")
+    expect(dialog.get_by_role("heading", name="Example dataset")).to_be_visible()
+    expect(dialog.locator("em")).to_have_text("emphasis")
+    expect(dialog.get_by_role("link", name="DOI")).to_have_attribute(
+        "href", "https://example.com"
+    )
+    expect(
+        dialog.get_by_text("orca.energy + gaussian.zero_point_energy")
+    ).to_be_visible()
+    expect(dialog.locator("pre:visible")).to_have_text("Gaussian output <literal>")
+    dialog.get_by_role("tab", name="ORCA").click()
+    expect(dialog.locator("pre:visible")).to_contain_text("ORCA output")
+    assert dialog.locator("pre:visible").evaluate(
+        "el => el.scrollWidth <= el.clientWidth"
+    )
+    dialog.get_by_role("button", name="Close").click()
+    expect(dialog).to_be_hidden()
 
 
 def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_variant(
