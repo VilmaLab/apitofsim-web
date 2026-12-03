@@ -22,5 +22,7 @@ else
     bash ./prepare.sh
 fi
 
-rclone copy database.apitofsim.tar.zst :s3,env_auth:apitofsim-data
-rclone copy database_test.apitofsim.tar.zst :s3,env_auth:apitofsim-data-public
+if [ -n "${SKIP_UPLOAD}" ]; then
+    rclone copy database.apitofsim.tar.zst :s3,env_auth:apitofsim-data
+    rclone copy database_test.apitofsim.tar.zst :s3,env_auth:apitofsim-data-public
+fi
