@@ -1,8 +1,8 @@
 #!/bin/bash
-#SBATCH -t 12:00:00
+#SBATCH -t 02:00:00
 #SBATCH --job-name=prepare-database
-#SBATCH --exclusive
-#SBATCH --mem=0
+#SBATCH --cpus-per-task=32
+#SBATCH --mem=32G
 #SBATCH --nodes=1
 
 set -euo pipefail
