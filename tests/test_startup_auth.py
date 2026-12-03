@@ -32,8 +32,8 @@ def test_container_auth_startup(tmp_path, credentials):
     rclone.write_text(
         "#!/bin/sh\n"
         'case "$*" in\n'
-        "    'lsjson --stat :s3,env_auth:apitofsim-data/database.apitofsim.tar.zst')\n"
-        '        echo \'{"IsDir": false, "Size": 100}\';;\n'
+        "    'lsjson --stat --hash-type MD5 :s3,env_auth:apitofsim-data/database.apitofsim.tar.zst')\n"
+        '        echo \'{"IsDir": false, "Size": 100, "ModTime": "2026-12-03T10:00:00Z"}\';;\n'
         "    'cat :s3,env_auth:apitofsim-data/database.apitofsim.tar.zst')\n"
         '        exec cat -- "$TEST_DATABASE_ARCHIVE";;\n'
         "    *) exit 1;;\n"
@@ -44,7 +44,13 @@ def test_container_auth_startup(tmp_path, credentials):
     ray.write_text(
         "#!/bin/sh\n"
         'if [ "$1" = status ]; then\n'
-        '    [ -f "$TMPDIR/probe-attempted" ] && exit 0\n'
+        '    if [ -f "$TMPDIR/probe-incomplete" ]; then\n'
+        '        echo "Ray status ready"; exit 0\n'
+        "    fi\n"
+        '    if [ -f "$TMPDIR/probe-attempted" ]; then\n'
+        '        touch "$TMPDIR/probe-incomplete"\n'
+        '        echo "No cluster status. It may take a few seconds"; exit 0\n'
+        "    fi\n"
         '    touch "$TMPDIR/probe-attempted"\n'
         '    echo "Ray status output"\n'
         '    echo "Ray status error" >&2\n'
@@ -105,7 +111,9 @@ def test_container_auth_startup(tmp_path, credentials):
         timeout=10,
     )
     assert result.returncode == 1
-    assert "Ray status error" in result.stderr
+    assert "Ray status error" not in result.stderr
+    assert "Ray status output" not in result.stdout
+    assert "No cluster status" not in result.stdout
     assert "Web exited unexpectedly (status 0)." in result.stderr
     assert json.loads((tmp_path / "dirroof-args").read_text()) == [
         "--size",
@@ -119,7 +127,7 @@ def test_container_auth_startup(tmp_path, credentials):
         assert (database_dir / fixture.name / name).read_text() == name
     assert not (database_dir / ".database-download-in-progress").exists()
     status_output, settings_json = result.stdout.splitlines()[-2:]
-    assert status_output == "Ray status output"
+    assert status_output == "Ray status ready"
     settings = json.loads(settings_json)
     assert settings["mode"] == ("disabled" if credentials == "disabled" else "token")
     if credentials == "generated":
@@ -136,6 +144,139 @@ def test_container_auth_startup(tmp_path, credentials):
         assert settings["token"] == (
             "test-token" if credentials == "environment" else None
         )
+
+
+def test_container_ray_startup_failure(tmp_path):
+    database = tmp_path / "database" / "database.apitofsim"
+    database.mkdir(parents=True)
+    for name in ("database.duckdb", "ase.sqlite.db"):
+        (database / name).touch()
+    rclone = tmp_path / "rclone"
+    rclone.write_text(
+        "#!/bin/sh\n"
+        'echo \'{"IsDir": false, "Size": 100, "ModTime": "2026-12-03T10:00:00Z"}\'\n'
+    )
+    rclone.chmod(0o755)
+    (tmp_path / "python").symlink_to(sys.executable)
+    (database.parent / ".database-archive-fingerprint").write_text(
+        json.dumps([100, "2026-12-03T10:00:00Z", {}])
+    )
+    ray = tmp_path / "ray"
+    ray.write_text(
+        "#!/bin/sh\n"
+        'if [ "$1" = start ]; then exit 42; fi\n'
+        'echo "Ray startup diagnostic" >&2\n'
+        "exit 1\n"
+    )
+    ray.chmod(0o755)
+    result = subprocess.run(
+        ["bash", str(REPO_ROOT / "fetch-and-run.sh")],
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+            "DATABASE_DIR": str(database.parent),
+            "RESULTS_DIR": str(tmp_path / "results"),
+            "RAY_ADDRESS": "local",
+            "RAY_AUTH_MODE": "disabled",
+        },
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 42
+    assert "Ray startup diagnostic" in result.stderr
+    assert "Ray exited before becoming ready (status 42)." in result.stderr
+
+
+def test_container_database_refresh(tmp_path):
+    database_dir = tmp_path / "database"
+    database = database_dir / "database.apitofsim"
+    database.mkdir(parents=True)
+    for name in ("database.duckdb", "ase.sqlite.db"):
+        (database / name).write_text("stale")
+    fixture = tmp_path / "fixture" / database.name
+    fixture.mkdir(parents=True)
+    archive = tmp_path / "archive.tar.zst"
+    metadata = tmp_path / "metadata.json"
+
+    def publish(version):
+        for name in ("database.duckdb", "ase.sqlite.db"):
+            (fixture / name).write_text(version)
+        with tarfile.open(archive, "w:zst") as bundle:
+            bundle.add(fixture, arcname=fixture.name)
+        metadata.write_text(
+            json.dumps(
+                {
+                    "IsDir": False,
+                    "Size": 100,
+                    "ModTime": "2026-12-03T10:00:00Z",
+                    "Hashes": {"MD5": version},
+                }
+            )
+        )
+
+    publish("first")
+    (tmp_path / "python").symlink_to(sys.executable)
+    for name, script in {
+        "rclone": (
+            'if [ "$1" = lsjson ]; then exec cat "$TEST_METADATA"; fi\n'
+            'echo download >> "$DATABASE_DIR/downloads"\n'
+            'cat "$TEST_DATABASE_ARCHIVE" || exit 1\n'
+            'if [ -f "$TEST_METADATA.next" ]; then mv "$TEST_METADATA.next" "$TEST_METADATA"; fi\n'
+        ),
+        "dirroof": "exec sleep 60\n",
+        "uvicorn": "exit 0\n",
+    }.items():
+        path = tmp_path / name
+        path.write_text("#!/bin/sh\n" + script)
+        path.chmod(0o755)
+
+    def startup():
+        return subprocess.run(
+            ["bash", str(REPO_ROOT / "fetch-and-run.sh")],
+            env={
+                **os.environ,
+                "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+                "DATABASE_DIR": str(database_dir),
+                "RESULTS_DIR": str(tmp_path / "results"),
+                "RAY_ADDRESS": "external:6379",
+                "TEST_METADATA": str(metadata),
+                "TEST_DATABASE_ARCHIVE": str(archive),
+            },
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+
+    # Existing installations without provenance get refreshed once.
+    assert "Web exited unexpectedly" in startup().stderr
+    assert (database / "database.duckdb").read_text() == "first"
+    assert (database_dir / "downloads").read_text().splitlines() == ["download"]
+    # An unchanged archive does not need to be downloaded again.
+    assert "Local database matches" in startup().stdout
+    assert (database_dir / "downloads").read_text().splitlines() == ["download"]
+    # A changed hash, even with the same size and timestamp, forces a refresh.
+    publish("second")
+    assert "Web exited unexpectedly" in startup().stderr
+    assert (database / "database.duckdb").read_text() == "second"
+    assert (database_dir / "downloads").read_text().splitlines() == ["download"] * 2
+    # Failure to check the remote must not delete the local copy or start the app.
+    metadata.unlink()
+    result = startup()
+    assert result.returncode != 0
+    assert "Cannot check the database archive" in result.stderr
+    assert "Web exited" not in result.stderr
+    assert (database / "database.duckdb").read_text() == "second"
+    # If a new upload appears during extraction, do not certify the download.
+    publish("third")
+    next_metadata = metadata.with_suffix(".json.next")
+    next_metadata.write_text(metadata.read_text().replace("third", "fourth"))
+    result = startup()
+    assert result.returncode != 0
+    assert "Database archive changed during download" in result.stderr
+    assert "Web exited" not in result.stderr
+    assert not database.exists()
+    assert (database_dir / ".database-download-in-progress").exists()
 
 
 @pytest.mark.parametrize(
@@ -158,7 +299,9 @@ def test_container_database_download_failure(tmp_path, is_dir, size, error):
     marker = database_dir / ".database-download-in-progress"
     marker.touch()
     rclone = tmp_path / "rclone"
-    archive_info = json.dumps({"IsDir": is_dir, "Size": size})
+    archive_info = json.dumps(
+        {"IsDir": is_dir, "Size": size, "ModTime": "2026-12-03T10:00:00Z"}
+    )
     rclone.write_text(
         "#!/bin/sh\n"
         f"if [ \"$1\" = lsjson ]; then echo '{archive_info}'; exit 0; fi\n"

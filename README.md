@@ -25,11 +25,15 @@ Open your web browser and navigate to [http://localhost:5000](http://localhost:5
 <details>
 <summary>Container startup details</summary>
 
-The container uses tini as PID 1. If there is no complete local database, the
-launcher streams `database.apitofsim.tar.zst` from the private Allas bucket
+The container uses tini as PID 1. On each startup the launcher checks the size,
+modification time and available MD5 checksum of the Allas archive. If the local
+database is incomplete, out of date or has no recorded archive fingerprint, it
+streams `database.apitofsim.tar.zst` from the private Allas bucket
 `apitofsim-data` and unpacks it without saving a second copy of the archive.
-Publish the archive before starting with an empty database volume; see
-[`datasets/README.md`](datasets/README.md). The launcher then starts Ray,
+The database volume caches the extracted database between restarts; unchanged
+archives are not downloaded again. If Allas cannot be checked, startup fails
+without using an unverified cached database. Publish the archive before
+starting; see [`datasets/README.md`](datasets/README.md). The launcher then starts Ray,
 dirroof, and the web server. An unexpected service exit stops the container so
 the runtime can restart it.
 
