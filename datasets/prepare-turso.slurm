@@ -4,6 +4,7 @@
 #SBATCH --cpus-per-task=32
 #SBATCH --mem=32G
 #SBATCH --nodes=1
+#SBATCH --constraint=c
 
 set -euo pipefail
 IFS=$'\n\t'
