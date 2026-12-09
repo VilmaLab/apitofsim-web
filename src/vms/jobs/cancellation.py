@@ -55,7 +55,12 @@ def cancel_iterator(control, jobid, iterator):
         try:
             while not stopped.is_set():
                 if ray.get(control.requested.remote(jobid)):
-                    iterator.request_cancel()
+                    # A public experiment iterator may still be constructing
+                    # its active root when cancellation first arrives. Reassert
+                    # the signal until the caller has drained the experiment.
+                    while not stopped.is_set():
+                        iterator.request_cancel()
+                        stopped.wait(0.1)
                     return
                 stopped.wait(0.1)
         except Exception as exc:

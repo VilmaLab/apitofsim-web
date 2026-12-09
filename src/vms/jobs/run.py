@@ -117,17 +117,13 @@ def _run_simulation(
 ):
     from time import monotonic, time
 
-    from apitofsim.api import (
-        MassSpecIntermediateCounter,
-        MassSpecLogItem,
-        SampleMode,
-    )
+    from apitofsim.api import SampleMode
     from apitofsim.workflow.db_utils import transaction_scope
-    from apitofsim.workflow.runners import ExperimentRunner, RecordedMassSpecResult
+    from apitofsim.workflow.runners import ExperimentRunner
     from jinja2 import Environment
     from minify_html_onepass import minify
 
-    from vms.jobs.cancellation import cancel_iterator, enter_stage
+    from vms.jobs.cancellation import JobCancelled, cancel_iterator, enter_stage
     from vms.jobs.failures import validate_output
     from vms.resources import jinja_loader
     from vms.settings import submitted_settings_path
@@ -244,48 +240,60 @@ def _run_simulation(
             group = prepared.groups[0]
             context["cluster_id"] = group.cluster_id
             realizations = config["N"]
-            terminal = None
+            pending = deque()
             next_log_update = monotonic() + 0.25
-            # The public event iterator streams trajectory batches to Python.
-            # Use the workflow stream for progress and logs with native recording.
+
+            def progress(counters):
+                nonlocal survived, fragmented, iterations
+                context["counts"]["completed"] = int(counters.n_realizations)
+                survived = counters.n_escaped_total
+                fragmented = counters.n_fragmented_total.sum()
+                iterations = survived + fragmented
+                pending.append((b"progress", json.dumps(context["counts"])))
+                pending.append(update_pane("apitof"))
+
+            def log_item(kind, name):
+                nonlocal next_log_update
+                log.append(f"{kind}: {name}")
+                now = monotonic()
+                if now >= next_log_update:
+                    pending.append((b"apitoflog", "\n".join(log)))
+                    next_log_update = now + 0.25
+
+            # The public experiment iterator delivers event batches and exposes
+            # progress/log callbacks and a cooperative cancellation handle.
             with (
                 sentry_sdk.start_span(op="simulation.apitof", name="Run APi-ToF"),
-                runner._iter_mass_spec(
+                runner.iter_experiment(
                     prepared,
-                    group,
                     realizations,
+                    record_events=True,
                     sample_mode=SampleMode.rejection,
                     loglevel=1,
+                    result_callback=progress,
+                    log_callback=log_item,
                 ) as it,
                 cancel_iterator(cancel_control, jobid, it),
             ):
-                for result in it:
-                    if isinstance(
-                        result, (MassSpecIntermediateCounter, RecordedMassSpecResult)
-                    ):
-                        if isinstance(result, RecordedMassSpecResult):
-                            terminal = result
-                            counters = result.result.counters
-                        else:
-                            counters = result.counters
-                        context["counts"]["completed"] = int(counters.n_realizations)
-                        yield b"progress", json.dumps(context["counts"])
-                        survived = counters.n_escaped_total
-                        fragmented = counters.n_fragmented_total.sum()
-                        iterations = survived + fragmented
-                        yield update_pane("apitof")
-                    elif isinstance(result, MassSpecLogItem):
-                        log.append(f"{result.type}: {result.name}")
-                        # The simulator can log per collision. Send a bounded
-                        # snapshot so it cannot delay progress or cancellation.
-                        now = monotonic()
-                        if now >= next_log_update:
-                            yield b"apitoflog", "\n".join(log)
-                            next_log_update = now + 0.25
+                for _ in it:
+                    while pending:
+                        yield pending.popleft()
+            while pending:
+                yield pending.popleft()
             if log:
                 yield b"apitoflog", "\n".join(log)
-            if terminal is None:
+            experiment = it.result
+            if experiment is None:
                 raise RuntimeError("Simulation ended without a final result")
+            if experiment.cancelled and not experiment.roots:
+                context["counts"]["completed"] = 0
+                yield b"progress", json.dumps(context["counts"])
+                raise JobCancelled
+            (terminal,) = experiment.roots
+            counters = terminal.result.counters
+            progress(counters)
+            while pending:
+                yield pending.popleft()
             final_cancelled = terminal.result.cancelled
             if final_cancelled and counters.n_realizations > 0:
                 # Keep the spectrogram summary linked to the cancelled archive.

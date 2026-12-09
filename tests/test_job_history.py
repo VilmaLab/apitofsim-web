@@ -540,10 +540,18 @@ def test_cancellation_wakes_blocked_iterator(monkeypatch):
     from vms.jobs.cancellation import cancel_iterator
 
     cancelled = Event()
+    attempts = []
+
+    def request_cancel():
+        attempts.append(True)
+        if len(attempts) == 2:
+            cancelled.set()
+
     monkeypatch.setattr("vms.jobs.cancellation.ray.get", lambda value: value)
     control = SimpleNamespace(requested=SimpleNamespace(remote=lambda jobid: True))
-    iterator = SimpleNamespace(request_cancel=cancelled.set)
+    iterator = SimpleNamespace(request_cancel=request_cancel)
     with cancel_iterator(control, "job", iterator):
+        # The first signal can arrive while an active root is being created.
         assert cancelled.wait(2)
 
 
