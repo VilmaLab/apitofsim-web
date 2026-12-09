@@ -47,17 +47,33 @@ def worker_arguments(test_db, tmp_path):
 
 @pytest.mark.parametrize(
     "outcome",
-    ["complete", "cancelled", "failed", "startup_failed", "diagnostics_failed"],
+    [
+        "complete",
+        "cancelled",
+        "cancelled_before_root",
+        "failed",
+        "startup_failed",
+        "diagnostics_failed",
+    ],
 )
 def test_recording_worker(worker_arguments, monkeypatch, outcome):
-    if outcome == "cancelled":
+    if outcome in ("cancelled", "cancelled_before_root"):
 
         @contextmanager
-        def cancel_immediately(control, jobid, iterator):
-            iterator.request_cancel()
+        def cancel_experiment(control, jobid, iterator):
+            if outcome == "cancelled_before_root":
+                iterator.request_cancel()
+            else:
+                progress = iterator.result_callback
+
+                def cancel_after_progress(counters):
+                    progress(counters)
+                    iterator.request_cancel()
+
+                iterator.result_callback = cancel_after_progress
             yield
 
-        monkeypatch.setattr("vms.jobs.cancellation.cancel_iterator", cancel_immediately)
+        monkeypatch.setattr("vms.jobs.cancellation.cancel_iterator", cancel_experiment)
         worker_arguments["config"]["N"] = 10_000_000
     elif outcome in ("failed", "startup_failed", "diagnostics_failed"):
 
@@ -77,13 +93,20 @@ def test_recording_worker(worker_arguments, monkeypatch, outcome):
                 ExperimentDatabase, "add_failure_diagnostics", fail_diagnostics
             )
 
-    events = list(simulation_events(**worker_arguments))
-    messages = {event: data for event, data in events}
     result_path = worker_arguments["result_db_path"]
+    events = []
+    for event, data in simulation_events(**worker_arguments):
+        if event == b"result":
+            # Publication must happen after the writer closes, not just before
+            # the generator is exhausted.
+            with open_result_db(worker_arguments["database_path"], result_path) as db:
+                assert db.results_query().count("*").fetchone() == (1,)
+        events.append((event, data))
+    messages = dict(events)
     with open_result_db(worker_arguments["database_path"], result_path) as output:
         db = output.db
-        run_id, metadata = db.execute(
-            "SELECT id, run_config FROM experiment_run"
+        run_id, metadata, execution_status = db.execute(
+            "SELECT id, run_config, execution_status FROM experiment_run"
         ).fetchone()
         metadata = json.loads(metadata)
         assert (
@@ -97,6 +120,7 @@ def test_recording_worker(worker_arguments, monkeypatch, outcome):
             "SELECT id FROM multi_pathway_experiment_result"
         ).fetchall()
         if outcome in ("failed", "startup_failed", "diagnostics_failed"):
+            assert execution_status == "failed"
             assert len(failures) == 1
             assert results == []
             assert b"result" not in messages
@@ -122,7 +146,13 @@ def test_recording_worker(worker_arguments, monkeypatch, outcome):
             )
         else:
             assert failures == []
-            if outcome == "cancelled":
+            if outcome == "cancelled_before_root":
+                assert json.loads(messages[b"cancelled"])["counts"]["completed"] == 0
+                assert results == []
+                assert b"result" not in messages
+                assert execution_status == "cancelled"
+            elif outcome == "cancelled":
+                assert execution_status == "cancelled"
                 counts = json.loads(messages[b"cancelled"])["counts"]
                 assert counts["completed"] < 10_000_000
                 assert len(results) == int(counts["completed"] > 0)
@@ -131,6 +161,7 @@ def test_recording_worker(worker_arguments, monkeypatch, outcome):
                 )
                 assert (b"result" in messages) == (counts["completed"] > 0)
             else:
+                assert execution_status == "complete"
                 assert len(results) == 1
                 assert b"failure" not in messages
                 assert b"cancelled" not in messages
@@ -160,3 +191,70 @@ def test_recording_worker(worker_arguments, monkeypatch, outcome):
         assert ("cancelled_stage" in restored) == (outcome == "cancelled")
     else:
         assert restored is None
+
+
+@pytest.mark.parametrize("damage", ["missing", "mismatched"])
+def test_invalid_event_archive(worker_arguments, damage):
+    from apitofsim.workflow import DatabasePaths
+
+    messages = dict(simulation_events(**worker_arguments))
+    assert b"result" in messages
+    paths = DatabasePaths(worker_arguments["result_db_path"])
+    if damage == "missing":
+        paths.parquet.unlink()
+        error = FileNotFoundError
+        match = "matching events"
+    else:
+        # Keep the path but change the archive size.
+        with paths.parquet.open("ab") as archive:
+            archive.write(b"invalid")
+        error = ValueError
+        match = "sidecar identity/size"
+    with pytest.raises(error, match=match):
+        open_result_db(worker_arguments["database_path"], paths.root)
+
+
+def test_unrecorded_result_reader(worker_arguments):
+    from apitofresview.plotting.explorer import build_document
+    from apitofresview.recordings import NO_RECORDED_EVENTS
+    from apitofsim.plotting.spectrogram import get_intensities
+    from apitofsim.workflow.runners import ExperimentRunner
+    from bokeh.document import Document
+
+    arguments = worker_arguments
+    with open_result_db(
+        arguments["database_path"], arguments["result_db_path"], readonly=False
+    ) as db:
+        config = arguments["config"]
+        runner = ExperimentRunner(db)
+        runner.start_run(db.insert_config("unrecorded", config))
+        prepared = runner.prepare_from_config(
+            config,
+            pathways=arguments["pathways"],
+            cached_densityandrate=arguments["histogram_precision"],
+            show_progress=False,
+        )
+        result = runner.run_experiment(prepared, record_events=False)
+        assert result.status == "complete"
+        assert result.events_path is None
+    with open_result_db(
+        arguments["database_path"], arguments["result_db_path"]
+    ) as output:
+        assert output.db.execute(
+            "SELECT recorded, status FROM event_execution"
+        ).fetchone() == (False, "complete")
+        assert output.results_query().count("*").fetchone() == (1,)
+        assert output.realizations_query(run_id=result.run_id).count(
+            "*"
+        ).fetchone() == (0,)
+        cluster = result.roots[0].cluster_id
+        doc = Document()
+        build_document(output, doc, result.run_id, cluster, layout="contained")
+        assert doc.roots[0].text == NO_RECORDED_EVENTS
+        intensities = get_intensities(
+            output,
+            experiment_id=result.run_id,
+            cluster_id=cluster,
+            is_single_pathway=False,
+        )
+        assert len(intensities) > 0
