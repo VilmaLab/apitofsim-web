@@ -134,7 +134,11 @@ def test_reopen_configuration_with_custom_settings(page, client, test_db):
                 ["Cluster", "Carrier gas", "Geometries", "Charges", "Simulation"]
             )
             expect(panel.locator("hr")).to_have_count(4)
-            expect(panel.locator("input, select, textarea, button")).to_have_count(0)
+            # Pill tooltip buttons live inside shadow DOM. The configuration
+            # itself must remain read-only.
+            expect(
+                panel.locator(":light(input, select, textarea, button)")
+            ).to_have_count(0)
             expect(panel.get_by_text("Disabled", exact=True)).to_be_visible()
             expect(panel.get_by_text("-21.5 V", exact=True)).to_be_visible()
             expect(panel.get_by_text("unused by the simulator")).to_be_visible()
@@ -142,6 +146,10 @@ def test_reopen_configuration_with_custom_settings(page, client, test_db):
                 "link", name="Start a new experiment based on this configuration"
             ).click()
             expect(page.locator("#mass-spectrogram")).to_be_visible()
+            # Alpine populates the submitted quantities after the form is visible.
+            expect(page.locator('input[name="gas-temperature_"]')).to_have_value(
+                original["gas-temperature_"]
+            )
             reopened = page.locator("form").evaluate(settings)
             assert reopened == original
 

@@ -1,50 +1,16 @@
 """Serve resultviewer Bokeh plots from completed simulation databases."""
 
-from contextlib import nullcontext
-
 from apitofresview.webapp import explorer_bokeh, spectrogram_bokeh
-from apitofsim.workflow import DatabasePaths
-from apitofsim.workflow.db import connect_ase_sqlite_db_readonly
-from bokeh.core.properties import value as literal_value
-from bokeh.models import Div, GlyphRenderer, Text
+from bokeh.models import Div
 from bokeh.server.asgi import BokehASGI
 
-from vms.cluster_info import cluster_displays, display_text
 from vms.db import open_result_db
-
-
-def use_cluster_formulas(db, ase_path):
-    """Supply Unicode labels to the plot library's text and legends."""
-    rows = db.db.sql(
-        "SELECT id, common_name, charge, ase_mol_id FROM cluster"
-    ).fetchall()
-    if not rows:
-        return
-    with (
-        connect_ase_sqlite_db_readonly(str(ase_path))
-        if ase_path.is_file()
-        else nullcontext()
-    ) as ase_db:
-        displays = cluster_displays(ase_db, rows)
-    db.db.execute("CREATE TEMP TABLE plot_cluster_label (id INTEGER, label VARCHAR)")
-    db.db.executemany(
-        "INSERT INTO plot_cluster_label VALUES (?, ?)",
-        [(id, display_text(display)) for id, display in displays.items()],
-    )
-    # These sessions are read-only. Keep the report queries' cluster IDs and
-    # values intact while supplying a display name for each row.
-    db.db.execute("""
-        CREATE TEMP VIEW cluster AS
-        SELECT c.* REPLACE (COALESCE(l.label, c.common_name) AS common_name)
-        FROM clusters_db.main.cluster c LEFT JOIN plot_cluster_label l ON c.id = l.id
-        """)
 
 
 def make_bokeh_app(cluster_path):
     from vms.jobs import get_status_dict
 
     jobs = get_status_dict()
-    ase_path = DatabasePaths(cluster_path).ase
 
     def database_for(doc):
         args = doc.session_context.request.arguments
@@ -64,8 +30,7 @@ def make_bokeh_app(cluster_path):
         try:
             db = database_for(doc)
             try:
-                use_cluster_formulas(db, ase_path)
-                plot(db, doc, **kwargs)
+                plot(db, doc, structure_names=True, **kwargs)
             except Exception:
                 db.close()
                 raise
@@ -85,11 +50,5 @@ def make_bokeh_app(cluster_path):
 
     def spectrogram(doc):
         render_plot(doc, spectrogram_bokeh)
-        for renderer in doc.select({"type": GlyphRenderer}):
-            glyph = renderer.glyph
-            if isinstance(glyph, Text) and glyph.text_font == "sans-serif":
-                # The viewer passes a bare font name, which Bokeh treats as a
-                # column name for this glyph property.
-                glyph.text_font = literal_value("sans-serif")
 
     return BokehASGI({"/explorer": explorer, "/spectrogram": spectrogram})

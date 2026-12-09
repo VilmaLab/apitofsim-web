@@ -4,7 +4,6 @@ import signal
 import socket
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
 import urllib.error
@@ -16,7 +15,6 @@ from prepare_test_database import prepare_test_database
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATASETS_DIR = REPO_ROOT / "datasets"
-TEST_DB_BASE_URL = "https://a3s.fi/swift/v1/apitofsim-data-public"
 TEST_DB_NAME = "database_test.apitofsim"
 
 # Ray's head node takes a while to come up inside the web process
@@ -37,28 +35,10 @@ def pytest_configure(config):
 def test_db():
     dest = DATASETS_DIR / TEST_DB_NAME
     if not dest.exists():
-        archive = f"{TEST_DB_NAME}.tar.zst"
-        print(f"Downloading {archive}...", file=sys.stderr)
-        try:
-            response = urllib.request.urlopen(
-                f"{TEST_DB_BASE_URL}/{archive}", timeout=60
-            )
-        except urllib.error.HTTPError as error:
-            if error.code != 404:
-                raise
-            prepare_test_database(dest, TEST_DB_BASE_URL)
-            return dest
-        with (
-            response,
-            tempfile.TemporaryDirectory(dir=DATASETS_DIR) as stage,
-            tarfile.open(fileobj=response, mode="r|zst") as tar,
-        ):
-            tar.extractall(stage, filter="data")
-            extracted = Path(stage) / TEST_DB_NAME
-            assert (extracted / "database.duckdb").is_file()
-            assert (extracted / "ase.sqlite.db").is_file()
-            assert any(extracted.glob("histograms_*.mmap"))
-            extracted.rename(dest)
+        with tempfile.TemporaryDirectory(dir=DATASETS_DIR) as directory:
+            stage = Path(directory) / TEST_DB_NAME
+            prepare_test_database(stage, DATASETS_DIR)
+            stage.rename(dest)
     return dest
 
 
@@ -158,7 +138,9 @@ def output_db(tmp_path):
     clusters = DatabasePaths(tmp_path / "clusters.apitofsim")
     clusters.create()
     with duckdb.connect(clusters.duckdb) as connection:
-        connection.execute(sql.pathway + sql.histograms + sql.pathway_report)
+        connection.execute(
+            sql.pathway + sql.histograms + sql.structure_names + sql.pathway_report
+        )
     db = open_result_db(clusters.root, tmp_path / "output.apitofsim", readonly=False)
     try:
         yield db

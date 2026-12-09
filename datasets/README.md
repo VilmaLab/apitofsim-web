@@ -13,18 +13,17 @@ and unpack the main dataset locally. Point `DATABASE` at the extracted
 `database.apitofsim` directory. Keep all `histograms_*.mmap` files in the
 archive alongside `database.duckdb` and `ase.sqlite.db`.
 
-During preparation, `python -m vms.cluster_structure` stores the display
-constituents alongside the bond orders and formal charges on each ASE row.
-The display composition follows the source dataset's formula convention, so
-proton transfer in the optimized geometry can give a different set of bonded
-fragments. For new structures the preparation command can use validated
-fragmentation products as references for unresolved fragments.
-
-To backfill an existing dataset, run
-`uv run python -m vms.cluster_structure datasets/database.apitofsim` from the
-repository root. The command validates existing bond and charge assignments
-and checks the constituent atom counts and charge before saving metadata.
+The importer reads apitofsim’s built-in molecule catalogue and the per-dataset annotation CSVs
+during preparation. DuckDB holds declared compositions, variant metadata and
+the graphs for constituent bonds and geometry-derived bonds. ASE holds the
+cluster coordinates. Rebuild the database from its sources when adopting this schema.
 
 Before retrying a failed ingest, wait for its Slurm job to finish and run `./clean-ingest-turso.sh`. This removes the generated databases, their sidecar files, and the compressed database outputs so ingestion can recreate them.
 
 Reminder, the keys are found using https://docs.csc.fi/support/faq/how-to-get-Allas-s3-credentials/
+
+While the dashboard is pinned to source branches, a fresh Python installation
+requires the apitofsim native build prerequisites, including a bootstrapped
+vcpkg checkout in `VCPKG_ROOT`. The standard dependency container assumes
+release wheels. Switch its dependency pins back to published wheels before
+building a deployment image with that recipe.

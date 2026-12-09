@@ -25,7 +25,7 @@ def shared_histograms(paths: DatabasePaths):
 def connect_db():
     paths = DatabasePaths(database_path)
     return SuperClusterDatabase(
-        paths.root, readonly=True, ase=True, histogram_store=shared_histograms(paths)
+        paths.root, readonly=True, histogram_store=shared_histograms(paths)
     )
 
 

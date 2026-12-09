@@ -165,12 +165,16 @@ def test_default_run_completes(page, server, tmp_path):
     page.click('a[href="#explorer"]')
     explorer = page.frame_locator('iframe[title="Explorer plot"]')
     expect(explorer.locator(".bk-Canvas")).not_to_have_count(0, timeout=60_000)
+    expect(explorer.locator("molecule-pill").first).to_be_visible(timeout=60_000)
     check_explorer_layout(page, tmp_path)
 
     page.click('a[href="#spectrogram"]')
     spectrogram = page.frame_locator('iframe[title="Spectrogram plot"]')
     expect(spectrogram.get_by_role("heading", name=cluster, exact=True)).to_be_visible()
     expect(spectrogram.locator(".bk-Canvas")).not_to_have_count(0, timeout=60_000)
+    expect(spectrogram.locator(".bk-Canvas molecule-pill").first).to_be_visible(
+        timeout=60_000
+    )
     expect_content_sized_frame(page, "Spectrogram plot")
     page.set_viewport_size({"width": 390, "height": 844})
     expect_content_sized_frame(page, "Spectrogram plot")

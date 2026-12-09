@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="responsive-embedded-sizing" content="allow-origins=*">
     <link rel="stylesheet" href="{{ url_for('static', path='/index.css') }}?v={{ asset_version('index.css') }}">
+    <script src="{{ url_for('viewer-components', path='molecule-pill.js') }}" defer></script>
     <script src="{{ url_for('static', path='/index.js') }}?v={{ asset_version('index.js') }}" defer></script>
     <title>{% block title %}{% endblock %}</title>
     <style>

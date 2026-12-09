@@ -122,8 +122,8 @@ wheels = [
 
 [[package]]
 name = "apitofsim"
-version = "0.34.0"
-source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.34.0/apitofsim-0.34.0-cp312-abi3-macosx_12_0_arm64.whl" }
+version = "0.35.0"
+source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-macosx_12_0_arm64.whl" }
 resolution-markers = [
     "platform_machine == 'arm64' and sys_platform == 'darwin'",
 ]
@@ -143,7 +143,7 @@ dependencies = [
     { name = "tomlkit-extras" },
 ]
 wheels = [
-    { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.34.0/apitofsim-0.34.0-cp312-abi3-macosx_12_0_arm64.whl", hash = "sha256:5642cc479e32b7c37c1a2ac6c74cff1b2d2e65bbc3ec26577db63d8c49987fd5" },
+    { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-macosx_12_0_arm64.whl", hash = "sha256:2f4a8196c4eb069671e21a5eedf4baf50edea96cf0aa2b8e478587d5f580dc72" },
 ]
 
 [package.optional-dependencies]
@@ -153,6 +153,12 @@ plot = [
     { name = "matplotlib" },
     { name = "seaborn" },
     { name = "textalloc" },
+]
+structures = [
+    { name = "molify" },
+    { name = "networkx" },
+    { name = "rdkit" },
+    { name = "scipy" },
 ]
 
 [package.metadata]
@@ -164,6 +170,8 @@ requires-dist = [
     { name = "holoviews", marker = "extra == 'plot'", specifier = ">=1.21.0" },
     { name = "marimo", marker = "extra == 'notebooks'" },
     { name = "matplotlib", marker = "extra == 'plot'", specifier = ">=3.10.7" },
+    { name = "molify", marker = "extra == 'structures'", specifier = ">=0.2.1" },
+    { name = "networkx", marker = "extra == 'structures'" },
     { name = "numpy" },
     { name = "orjson", specifier = ">=3.11.4" },
     { name = "pandas" },
@@ -173,18 +181,20 @@ requires-dist = [
     { name = "pyarrow", specifier = ">=26.0.1" },
     { name = "pywin32", marker = "sys_platform == 'win32'" },
     { name = "questionary", specifier = ">=2.1.1" },
+    { name = "rdkit", marker = "extra == 'structures'" },
     { name = "reflink", marker = "extra == 'reflink'", specifier = ">=0.2.2" },
+    { name = "scipy", marker = "extra == 'structures'" },
     { name = "seaborn", marker = "extra == 'plot'", specifier = ">=0.13.2" },
     { name = "textalloc", marker = "extra == 'plot'", specifier = ">=1.2.3" },
     { name = "tomlkit", specifier = ">=0.14.0" },
     { name = "tomlkit-extras", specifier = ">=0.2.0" },
 ]
-provides-extras = ["reflink", "plot", "notebooks"]
+provides-extras = ["structures", "reflink", "plot", "notebooks"]
 
 [[package]]
 name = "apitofsim"
-version = "0.34.0"
-source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.34.0/apitofsim-0.34.0-cp312-abi3-manylinux_2_34_x86_64.whl" }
+version = "0.35.0"
+source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-manylinux_2_34_x86_64.whl" }
 resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'linux'",
 ]
@@ -204,7 +214,7 @@ dependencies = [
     { name = "tomlkit-extras" },
 ]
 wheels = [
-    { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.34.0/apitofsim-0.34.0-cp312-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:ed11b62a61c461659f1a8c30787bfadb83113d29c86149b615ad10c9a5b11e49" },
+    { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:89ba3648ad29f0dfec244a66f864a54bcb315352a57e3c77a9dfad7371af553a" },
 ]
 
 [package.optional-dependencies]
@@ -214,6 +224,12 @@ plot = [
     { name = "matplotlib" },
     { name = "seaborn" },
     { name = "textalloc" },
+]
+structures = [
+    { name = "molify" },
+    { name = "networkx" },
+    { name = "rdkit" },
+    { name = "scipy" },
 ]
 
 [package.metadata]
@@ -225,6 +241,8 @@ requires-dist = [
     { name = "holoviews", marker = "extra == 'plot'", specifier = ">=1.21.0" },
     { name = "marimo", marker = "extra == 'notebooks'" },
     { name = "matplotlib", marker = "extra == 'plot'", specifier = ">=3.10.7" },
+    { name = "molify", marker = "extra == 'structures'", specifier = ">=0.2.1" },
+    { name = "networkx", marker = "extra == 'structures'" },
     { name = "numpy" },
     { name = "orjson", specifier = ">=3.11.4" },
     { name = "pandas" },
@@ -234,18 +252,20 @@ requires-dist = [
     { name = "pyarrow", specifier = ">=26.0.1" },
     { name = "pywin32", marker = "sys_platform == 'win32'" },
     { name = "questionary", specifier = ">=2.1.1" },
+    { name = "rdkit", marker = "extra == 'structures'" },
     { name = "reflink", marker = "extra == 'reflink'", specifier = ">=0.2.2" },
+    { name = "scipy", marker = "extra == 'structures'" },
     { name = "seaborn", marker = "extra == 'plot'", specifier = ">=0.13.2" },
     { name = "textalloc", marker = "extra == 'plot'", specifier = ">=1.2.3" },
     { name = "tomlkit", specifier = ">=0.14.0" },
     { name = "tomlkit-extras", specifier = ">=0.2.0" },
 ]
-provides-extras = ["reflink", "plot", "notebooks"]
+provides-extras = ["structures", "reflink", "plot", "notebooks"]
 
 [[package]]
 name = "apitofsim"
-version = "0.34.0"
-source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.34.0/apitofsim-0.34.0-cp312-abi3-win_amd64.whl" }
+version = "0.35.0"
+source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-win_amd64.whl" }
 resolution-markers = [
     "platform_machine == 'AMD64' and sys_platform == 'win32'",
 ]
@@ -266,7 +286,7 @@ dependencies = [
     { name = "tomlkit-extras" },
 ]
 wheels = [
-    { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.34.0/apitofsim-0.34.0-cp312-abi3-win_amd64.whl", hash = "sha256:1f3c7a6344683b1d0a16bcb6976551368ebaf97f6a3090a75b6115857b4f0c1e" },
+    { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-win_amd64.whl", hash = "sha256:b04ffecb2509364e9df56b658a1b6374cbddc18279b8d7ae702f9ab6baed7315" },
 ]
 
 [package.optional-dependencies]
@@ -276,6 +296,12 @@ plot = [
     { name = "matplotlib" },
     { name = "seaborn" },
     { name = "textalloc" },
+]
+structures = [
+    { name = "molify" },
+    { name = "networkx" },
+    { name = "rdkit" },
+    { name = "scipy" },
 ]
 
 [package.metadata]
@@ -287,6 +313,8 @@ requires-dist = [
     { name = "holoviews", marker = "extra == 'plot'", specifier = ">=1.21.0" },
     { name = "marimo", marker = "extra == 'notebooks'" },
     { name = "matplotlib", marker = "extra == 'plot'", specifier = ">=3.10.7" },
+    { name = "molify", marker = "extra == 'structures'", specifier = ">=0.2.1" },
+    { name = "networkx", marker = "extra == 'structures'" },
     { name = "numpy" },
     { name = "orjson", specifier = ">=3.11.4" },
     { name = "pandas" },
@@ -296,22 +324,24 @@ requires-dist = [
     { name = "pyarrow", specifier = ">=26.0.1" },
     { name = "pywin32", marker = "sys_platform == 'win32'" },
     { name = "questionary", specifier = ">=2.1.1" },
+    { name = "rdkit", marker = "extra == 'structures'" },
     { name = "reflink", marker = "extra == 'reflink'", specifier = ">=0.2.2" },
+    { name = "scipy", marker = "extra == 'structures'" },
     { name = "seaborn", marker = "extra == 'plot'", specifier = ">=0.13.2" },
     { name = "textalloc", marker = "extra == 'plot'", specifier = ">=1.2.3" },
     { name = "tomlkit", specifier = ">=0.14.0" },
     { name = "tomlkit-extras", specifier = ">=0.2.0" },
 ]
-provides-extras = ["reflink", "plot", "notebooks"]
+provides-extras = ["structures", "reflink", "plot", "notebooks"]
 
 [[package]]
 name = "apitofsim-resultviewer"
-version = "0.5.1"
-source = { url = "https://github.com/VilmaLab/apitofsim-resultviewer/archive/refs/tags/v0.5.1.tar.gz" }
+version = "0.6.0"
+source = { url = "https://github.com/VilmaLab/apitofsim-resultviewer/archive/refs/tags/v0.6.0.tar.gz" }
 dependencies = [
-    { name = "apitofsim", version = "0.34.0", source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.34.0/apitofsim-0.34.0-cp312-abi3-macosx_12_0_arm64.whl" }, extra = ["plot"], marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
-    { name = "apitofsim", version = "0.34.0", source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.34.0/apitofsim-0.34.0-cp312-abi3-manylinux_2_34_x86_64.whl" }, extra = ["plot"], marker = "sys_platform == 'linux'" },
-    { name = "apitofsim", version = "0.34.0", source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.34.0/apitofsim-0.34.0-cp312-abi3-win_amd64.whl" }, extra = ["plot"], marker = "sys_platform == 'win32'" },
+    { name = "apitofsim", version = "0.35.0", source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-macosx_12_0_arm64.whl" }, extra = ["plot"], marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
+    { name = "apitofsim", version = "0.35.0", source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-manylinux_2_34_x86_64.whl" }, extra = ["plot"], marker = "sys_platform == 'linux'" },
+    { name = "apitofsim", version = "0.35.0", source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-win_amd64.whl" }, extra = ["plot"], marker = "sys_platform == 'win32'" },
     { name = "bokeh" },
     { name = "duckdb" },
     { name = "mplbed" },
@@ -324,13 +354,13 @@ dependencies = [
     { name = "starlette" },
     { name = "starlette-htmx" },
     { name = "uvicorn", extra = ["standard"] },
-    { name = "workingtitle" },
+    { name = "workingtitle", extra = ["bokeh"] },
 ]
-sdist = { hash = "sha256:773c8ea0ded4d39a3504bf6b1d0f9ffc070821c3d564a86a1c0af6dc1c11803a" }
+sdist = { hash = "sha256:30db3d8e3174ebabe6fb60f304e0cb3a4352060a3b80228667d480016a2c6edd" }
 
 [package.metadata]
 requires-dist = [
-    { name = "apitofsim", extras = ["plot"], specifier = ">=0.33.0" },
+    { name = "apitofsim", extras = ["plot"], specifier = "==0.35.0" },
     { name = "bokeh", specifier = "==3.10" },
     { name = "duckdb", specifier = ">=1.5.5" },
     { name = "mplbed", specifier = ">=0.3.1" },
@@ -343,7 +373,7 @@ requires-dist = [
     { name = "starlette", specifier = ">=1.4.1" },
     { name = "starlette-htmx", specifier = ">=0.1.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.52.1" },
-    { name = "workingtitle" },
+    { name = "workingtitle", extras = ["bokeh"] },
 ]
 
 [[package]]
@@ -2629,9 +2659,9 @@ version = "0.0.1"
 source = { editable = "." }
 dependencies = [
     { name = "anyio" },
-    { name = "apitofsim", version = "0.34.0", source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.34.0/apitofsim-0.34.0-cp312-abi3-macosx_12_0_arm64.whl" }, extra = ["plot"], marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
-    { name = "apitofsim", version = "0.34.0", source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.34.0/apitofsim-0.34.0-cp312-abi3-manylinux_2_34_x86_64.whl" }, extra = ["plot"], marker = "sys_platform == 'linux'" },
-    { name = "apitofsim", version = "0.34.0", source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.34.0/apitofsim-0.34.0-cp312-abi3-win_amd64.whl" }, extra = ["plot"], marker = "sys_platform == 'win32'" },
+    { name = "apitofsim", version = "0.35.0", source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-macosx_12_0_arm64.whl" }, extra = ["plot", "structures"], marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
+    { name = "apitofsim", version = "0.35.0", source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-manylinux_2_34_x86_64.whl" }, extra = ["plot", "structures"], marker = "sys_platform == 'linux'" },
+    { name = "apitofsim", version = "0.35.0", source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-win_amd64.whl" }, extra = ["plot", "structures"], marker = "sys_platform == 'win32'" },
     { name = "apitofsim-resultviewer" },
     { name = "ase" },
     { name = "duckdb" },
@@ -2671,11 +2701,11 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "anyio", specifier = ">=4.14.2" },
-    { name = "apitofsim", extras = ["plot"], marker = "(platform_machine != 'AMD64' and platform_machine != 'arm64' and platform_machine != 'x86_64') or (platform_machine == 'AMD64' and sys_platform == 'darwin') or (platform_machine == 'x86_64' and sys_platform == 'darwin') or (platform_machine == 'AMD64' and sys_platform == 'linux') or (platform_machine == 'arm64' and sys_platform == 'linux') or (platform_machine == 'arm64' and sys_platform == 'win32') or (platform_machine == 'x86_64' and sys_platform == 'win32') or (sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32')", specifier = "==0.34.0" },
-    { name = "apitofsim", extras = ["plot"], marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.34.0/apitofsim-0.34.0-cp312-abi3-macosx_12_0_arm64.whl" },
-    { name = "apitofsim", extras = ["plot"], marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.34.0/apitofsim-0.34.0-cp312-abi3-manylinux_2_34_x86_64.whl" },
-    { name = "apitofsim", extras = ["plot"], marker = "platform_machine == 'AMD64' and sys_platform == 'win32'", url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.34.0/apitofsim-0.34.0-cp312-abi3-win_amd64.whl" },
-    { name = "apitofsim-resultviewer", url = "https://github.com/VilmaLab/apitofsim-resultviewer/archive/refs/tags/v0.5.1.tar.gz" },
+    { name = "apitofsim", extras = ["plot", "structures"], marker = "platform_machine != 'AMD64' and platform_machine != 'arm64' and platform_machine != 'x86_64' or platform_machine == 'AMD64' and (sys_platform == 'darwin' or sys_platform == 'linux') or platform_machine == 'x86_64' and (sys_platform == 'darwin' or sys_platform == 'win32') or platform_machine == 'arm64' and (sys_platform == 'linux' or sys_platform == 'win32') or sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'", specifier = "==0.35.0" },
+    { name = "apitofsim", extras = ["plot", "structures"], marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-macosx_12_0_arm64.whl" },
+    { name = "apitofsim", extras = ["plot", "structures"], marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-manylinux_2_34_x86_64.whl" },
+    { name = "apitofsim", extras = ["plot", "structures"], marker = "platform_machine == 'AMD64' and sys_platform == 'win32'", url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-win_amd64.whl" },
+    { name = "apitofsim-resultviewer", url = "https://github.com/VilmaLab/apitofsim-resultviewer/archive/refs/tags/v0.6.0.tar.gz" },
     { name = "ase", specifier = ">=3.26.0" },
     { name = "duckdb", specifier = ">=1.5.0,<2" },
     { name = "holoviews", specifier = ">=1.21.0" },
@@ -2778,13 +2808,17 @@ wheels = [
 [[package]]
 name = "workingtitle"
 version = "0.1.0"
-source = { git = "https://github.com/frankier/workingtitle.git#22b0b0b204625eadeb935e8dd6a233293fe66d31" }
+source = { git = "https://github.com/frankier/workingtitle.git#aacaaeed37fe0adcdf7004e4c832b25b5809901c" }
 dependencies = [
     { name = "pydantic" },
     { name = "starlette" },
 ]
 
 [package.optional-dependencies]
+bokeh = [
+    { name = "bokeh" },
+    { name = "markupsafe" },
+]
 devserver = [
     { name = "uvicorn" },
     { name = "watchfiles" },

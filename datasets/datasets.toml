@@ -4,6 +4,12 @@ type = "csv"
 pathways_path = "alfaouri2022/pathways.csv"
 clusters_path = "alfaouri2022/clusters.csv"
 
+[pathways.clusters.structures]
+annotations = "../alfaouri2022-annotations.csv"
+infer_geometry = true
+allow_proximity = true
+variants = { label = "string" }
+
 [pathways.metadata]
 name = "Alfaouri 2022"
 description = "Pathways and clusters from Alfaouri et al. 2022"
@@ -24,6 +30,12 @@ include_full_qc_source = true
 type = "csv"
 pathways_path = "atomprod/pathways.csv"
 clusters_path = "atomprod/clusters.csv"
+
+[pathways.clusters.structures]
+annotations = "../atomprod-annotations.csv"
+infer_geometry = true
+allow_proximity = true
+variants = { label = "string" }
 
 [pathways.metadata]
 name = "Atom product"
@@ -47,6 +59,12 @@ include_full_qc_source = true
 type = "csv"
 pathways_path = "besel2020/pathways.csv"
 clusters_path = "besel2020/clusters.csv"
+
+[pathways.clusters.structures]
+annotations = "../besel2020-annotations.csv"
+infer_geometry = true
+allow_proximity = true
+variants = { label = "string" }
 
 [pathways.metadata]
 name = "Besel 2020"
@@ -72,6 +90,12 @@ include_full_qc_source = true
 type = "csv"
 pathways_path = "tunning/pathways.csv"
 clusters_path = "tunning/clusters.csv"
+
+[pathways.clusters.structures]
+annotations = "../tunning-annotations.csv"
+infer_geometry = true
+allow_proximity = true
+variants = { label = "string" }
 
 [pathways.metadata]
 name = "Tunning"

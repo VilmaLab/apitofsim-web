@@ -1,18 +1,12 @@
 from collections import Counter
 
-from rdkit import Chem as rdchem
-from rdkit.Chem import Draw as rddraw
-from rdkit.Chem import rdDepictor
-
-from .cluster_structure import (
-    AMMONIA_SULFURIC_ACID,
-    CONSTITUENTS_KEY,
-    DIMETHYLAMINE_SULFURIC_ACID,
-    STRUCTURE_KEY,
-    infer_structure,
-    molecule_from_structure,
-    named_constituents,
+from apitofsim.workflow.structures import (
+    cluster_annotations,
+    cluster_structures,
+    structure_molecule,
 )
+from rdkit import Chem
+from rdkit.Chem import Draw, rdDepictor
 
 SUBSCRIPTS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
 SUPERSCRIPTS = str.maketrans("0123456789+-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻")
@@ -24,59 +18,22 @@ def formula_text(formula, charge):
     return formula.translate(SUBSCRIPTS) + (magnitude + sign).translate(SUPERSCRIPTS)
 
 
-def read_cluster_display(ase_db, name, charge, ase_id):
-    row = ase_db.get(ase_id) if ase_db is not None and ase_id is not None else None
-    return cluster_display(name, charge, row)
-
-
-def cluster_display(name, charge, row=None):
-    constituents = row.data.get(CONSTITUENTS_KEY) if row is not None else None
-    constituents = constituents or named_constituents(name)
-    if not constituents and row is not None:
-        constituents = [
-            {
-                "formula": row.formula,
-                "charge": charge or 0,
-                "common_name": "",
-                "count": 1,
-            }
-        ]
+def cluster_display(name, constituents=(), source=None, variant=None):
     parts = [
         {**part, "text": formula_text(part["formula"], part["charge"])}
         for part in constituents
     ]
-    text = (
-        " · ".join(
-            part["text"] + (f" ×{part['count']}" if part["count"] > 1 else "")
-            for part in parts
-        )
-        or name
+    text = " · ".join(
+        part["text"] + (f" ×{part['count']}" if part["count"] > 1 else "")
+        for part in parts
     )
-    source, variant = cluster_provenance(name)
-    return {
-        "name": name,
-        "text": text,
-        "constituents": parts,
-        "source": source,
-        "variant": variant,
-    }
-
-
-def cluster_provenance(name):
-    name = name or ""
-    if match := AMMONIA_SULFURIC_ACID.fullmatch(name):
-        variant = match[3]
-        return (
-            "Besel 2020",
-            "Without symmetry" if variant == "withoutSymmetry" else variant,
-        )
-    if DIMETHYLAMINE_SULFURIC_ACID.fullmatch(name):
-        return "Alfaouri 2022", None
-    if name.startswith(("1ABisopooh", "1brd-")):
-        return "Atomprod", None
-    if name in {"1hom1nt", "1hom", "1nt"}:
-        return "Tunning", None
-    return "Unknown source", None
+    return dict(
+        name=name,
+        text=text or name,
+        constituents=parts,
+        source=source or "Unknown source",
+        variant=(variant or {}).get("label"),
+    )
 
 
 def display_text(display):
@@ -84,54 +41,67 @@ def display_text(display):
     return f"{display['text']} ({extra})" if extra else display["text"]
 
 
-def cluster_displays(ase_db, rows, *, separate_sources=False):
-    """Distinguish records with identical display labels."""
-    entries = [
-        (id, read_cluster_display(ase_db, name, charge, ase_id))
-        for id, name, charge, ase_id in rows
-    ]
+def cluster_displays(connection, ids=None, *, separate_sources=False):
+    displays = {
+        i: cluster_display(**annotation)
+        for i, annotation in cluster_annotations(connection, ids).items()
+    }
 
-    def label_key(display):
-        source = display["source"] if separate_sources else None
-        return display["text"], display["variant"], source
+    def key(d):
+        return d["text"], d["variant"], d["source"] if separate_sources else None
 
-    duplicates = Counter(label_key(display) for _, display in entries)
-    for id, display in entries:
-        if duplicates[label_key(display)] > 1:
-            display["record"] = f"Record {id}"
-    return dict(entries)
+    duplicates = Counter(key(d) for d in displays.values())
+    for i, d in displays.items():
+        if duplicates[key(d)] > 1:
+            d["record"] = f"Record {i}"
+    return displays
 
 
-def enrich_cluster(ase_db, cluster, *, details=True):
-    ase_id = cluster["ase_mol_id"]
-    row = ase_db.get(ase_id) if ase_db is not None and ase_id is not None else None
-    cluster["has_ase"] = row is not None
-    cluster["display"] = cluster_display(
-        cluster.get("common_name"), cluster["charge"], row
-    )
-    if row is None or not details:
-        return
-    atoms = row.toatoms()
-    cluster["formula"] = atoms.get_chemical_formula()
-    cluster["symbols"] = str(atoms.symbols)
-    try:
-        charge = cluster["charge"]
-        structure = row.data.get(STRUCTURE_KEY)
-        if structure is None:
-            structure = infer_structure(atoms, charge)
-        rdkit_atoms = molecule_from_structure(atoms, structure, charge)
-    except (KeyError, TypeError, ValueError) as e:
-        cluster["conversion_error"] = str(e)
-        cluster["has_rdkit"] = False
-    else:
-        cluster["has_rdkit"] = True
-        cluster["smiles"] = rdchem.MolToSmiles(rdkit_atoms)
-        cluster["rd_molblock"] = rdchem.MolToMolBlock(rdkit_atoms)
-        rdDepictor.Compute2DCoords(rdkit_atoms)
-        cluster["rd_svg"] = rddraw.MolToSVG(rdkit_atoms, size=(400, 400))
+def composition_key(parts):
+    counts = Counter()
+    for part in parts:
+        counts[
+            (part["formula"], part["charge"], part.get("id") or part.get("smiles"))
+        ] += part["count"]
+    return counts
+
+
+def detail_structures(db, cluster_id, declared):
+    views = {}
+    blocks = {}
+    for basis, graph in cluster_structures(db.db, cluster_id).items():
+        mol = Chem.MolFromMolBlock(graph["graph"], removeHs=False)
+        drawing = Chem.RemoveHs(mol)
+        smiles = Chem.MolToSmiles(drawing)
+        rdDepictor.Compute2DCoords(drawing)
+        pictures = {"2D": Draw.MolToSVG(drawing, size=(400, 400))}
+        if drawing.GetNumBonds():
+            pictures["ACS"] = Draw.MolToACS1996SVG(drawing)
+        coords = {}
+        if graph["atom_map"] is not None:
+            atoms = db.ase_db.get(graph["ase_id"]).toatoms()
+            coords["cluster"] = Chem.MolToMolBlock(
+                structure_molecule(graph, "cluster", atoms)
+            )
         try:
-            cluster["rd_svgacs"] = rddraw.MolToACS1996SVG(rdkit_atoms)
+            coords["molecule"] = Chem.MolToMolBlock(
+                structure_molecule(graph, "molecule")
+            )
         except ValueError:
-            # The ACS style needs a mean bond length, so it cannot draw
-            # atom-like products
             pass
+        blocks[basis] = coords
+        parts = graph["constituents"]
+        title = " · ".join(
+            (p["common_name"] or formula_text(p["formula"], p["charge"]))
+            + (f" ×{p['count']}" if p["count"] > 1 else "")
+            for p in parts
+        )
+        views[basis] = dict(
+            title=title,
+            smiles=smiles,
+            pictures=pictures,
+            differs=bool(declared["constituents"])
+            and composition_key(parts) != composition_key(declared["constituents"]),
+            mapped=graph["provenance"]["mapping"] == "proximity",
+        )
+    return views, blocks

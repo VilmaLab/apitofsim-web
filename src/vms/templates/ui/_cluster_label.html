@@ -1,46 +1,10 @@
-{% from "ui/_tooltip.html" import tooltip_text %}
-
 {% macro molecule_pill(part, interactive=true, filter=false) -%}
-    {% set pill = "whitespace-nowrap rounded-full px-1 py-px leading-tight sm:rounded-md" %}
-    {% set color = "bg-emerald-50 text-emerald-950 hover:bg-emerald-100 focus-visible:bg-emerald-100" if part.charge > 0 else
-                   "bg-rose-50 text-rose-950 hover:bg-rose-100 focus-visible:bg-rose-100" if part.charge < 0 else
-                   "bg-gray-100 text-gray-900 hover:bg-gray-200 focus-visible:bg-gray-200" %}
-    {% if filter %}
-        {% set pressed = "aria-pressed:bg-emerald-200 aria-pressed:hover:bg-emerald-200" if part.charge > 0 else
-                         "aria-pressed:bg-rose-200 aria-pressed:hover:bg-rose-200" if part.charge < 0 else
-                         "aria-pressed:bg-gray-300 aria-pressed:hover:bg-gray-300" %}
-        <span class="relative inline-flex" x-show="availableMolecules.includes($el.dataset.formula)" data-formula="{{ part.text }}"
-              x-data="{ open: false }" x-id="['molecule-tooltip']"
-              @pointerenter="open = $event.pointerType === 'mouse'" @pointerleave="open = false"
-              @keydown.escape.window="open = false">
-            <button type="button" value="{{ part.text }}" class="{{ pill }} {{ color }} {{ pressed }} cursor-pointer focus-visible:outline-2"
-                    :aria-pressed="molecules.includes($el.value)" @click="toggleMolecule($el.value)"
-                    {% if part.common_name %}:aria-describedby="$id('molecule-tooltip')"{% endif %}>{{ part.text }}</button>
-            {% if part.common_name %}{{ tooltip_text(part.common_name) }}{% endif %}
-        </span>
-    {% else %}
-    <span class="inline-flex items-baseline">
-    {% if part.common_name and interactive %}
-        <span data-molecule-pill data-molecule-tooltip class="relative inline-flex" x-data="{ open: false, pinned: false }" x-id="['molecule-tooltip']"
-              @mouseenter="open = true" @mouseleave="if (!pinned) open = false"
-              @click.outside="open = false; pinned = false"
-              @keydown.escape.window="open = false; pinned = false">
-            <span class="{{ pill }} {{ color }} cursor-help focus-visible:outline-2" role="button" tabindex="0"
-                  :aria-describedby="$id('molecule-tooltip')"
-                  @focus="open = true" @blur="open = false; pinned = false"
-                  @click="open = pinned = true"
-                  @keydown.enter.prevent.stop="open = pinned = true"
-                  @keydown.space.prevent.stop="open = pinned = true">
-                {{ part.text }}
-            </span>
-            {{ tooltip_text(part.common_name) }}
-        </span>
-    {% else %}
-        <span data-molecule-pill class="{{ pill }} {{ color }}"{% if part.common_name %} title="{{ part.common_name }}"{% endif %}>{{ part.text }}</span>
-    {% endif %}
-    {% if part.count > 1 %}<sub class="-bottom-1 text-xs leading-none text-gray-700">{{ part.count }}</sub>{% endif %}
-    </span>
-    {% endif %}
+    <molecule-pill charge="{{ part.charge }}" count="{{ part.count }}" {% if part.common_name %}common-name="{{ part.common_name }}"{% endif %}
+        {% if filter %}mode="filter" data-formula="{{ part.text }}"
+            x-show="availableMolecules.includes($el.dataset.formula)"
+            :pressed="molecules.includes($el.dataset.formula) ? 'pressed' : null"
+            @molecule-toggle="toggleMolecule($el.dataset.formula)"
+        {% elif not interactive %}mode="static"{% endif %}>{{ part.text }}</molecule-pill>
 {%- endmacro %}
 
 {% macro cluster_label(label, interactive=true, metadata=true) -%}

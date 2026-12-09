@@ -1,6 +1,7 @@
 import asyncio
 import json
 from concurrent.futures import ThreadPoolExecutor
+from importlib.resources import files
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -343,6 +344,10 @@ def test_failure_visible_in_browser(page, job, outcome, tmp_path):
         if path.startswith("/static/"):
             asset = VMS_DIR / path.lstrip("/")
             route.fulfill(path=str(asset))
+        elif path == "/viewer-components/molecule-pill.js":
+            route.fulfill(
+                path=files("apitofresview") / "static/components/molecule-pill.js"
+            )
         elif path == "/analysis/updates":
             route.fulfill(body=stream, content_type="text/event-stream")
         else:
