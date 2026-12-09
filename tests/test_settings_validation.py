@@ -80,22 +80,45 @@ def form():
     return settings
 
 
+def annotation(name):
+    import csv
+
+    from apitofsim.ingest.structures import catalogue, composition
+
+    root = Path(__file__).resolve().parents[1] / "datasets"
+    parts, _, _ = catalogue()
+    for dataset, source in (
+        ("alfaouri2022", "Alfaouri 2022"),
+        ("besel2020", "Besel 2020"),
+    ):
+        with (root / f"{dataset}-annotations.csv").open() as stream:
+            for row in csv.DictReader(stream):
+                if row["name"] == name:
+                    return dict(
+                        name=name,
+                        constituents=composition(row["composition"], parts),
+                        variant={"label": row["label"] or None},
+                        source=source,
+                    )
+    if name == "1A_1SA_qh_negative":
+        return annotation("1A_1SA_negative") | {
+            "variant": {"label": "qh"},
+            "name": name,
+        }
+    raise ValueError(name)
+
+
 @pytest.fixture
 def cluster_db():
     db = ClusterDatabase((duckdb.connect(), None))
-    db.db.execute(
-        "CREATE TABLE cluster (id INTEGER, common_name VARCHAR, atomic_mass DOUBLE, "
-        "electronic_energy DOUBLE, ase_mol_id INTEGER, charge INTEGER DEFAULT -1, "
-        "vibrational_temperatures DOUBLE[], import_info JSON)"
-    )
+    db.create_tables()
+    db.db.execute("alter table cluster alter charge set default -1")
+    db.db.execute("alter table cluster add column ase_mol_id integer")
     db.db.execute(
         "INSERT INTO cluster (id, common_name, atomic_mass, electronic_energy, ase_mol_id) "
         "VALUES (1, 'Parent', 30, -3, NULL), "
         "(2, 'Other parent', 40, -4, NULL), (3, 'Product A', 10, -1, NULL), "
         "(4, 'Product B', 20, -1, NULL), (5, 'Unrelated', 50, 0, NULL)"
-    )
-    db.db.execute(
-        "CREATE TABLE pathway (id INTEGER, cluster_id INTEGER, product1_id INTEGER, product2_id INTEGER)"
     )
     db.db.execute(
         "INSERT INTO pathway VALUES (10, 1, 3, 4), (11, 1, 3, 3), (12, 2, 3, 4)"
@@ -123,7 +146,7 @@ def test_pathways_context_includes_only_selected_parent_and_products(form, clust
     assert context["primary_cluster"] == (1, "Parent")
     clusters = list(context["clusters"])
     assert {cluster["id"] for cluster in clusters} == {1, 3, 4}
-    assert all(cluster["has_ase"] is False for cluster in clusters)
+    assert all(cluster["ase_mol_id"] is None for cluster in clusters)
     pathways = {
         int(pathway["form"].pathway.data): pathway for pathway in context["pathways"]
     }
@@ -157,6 +180,15 @@ def load(page, form, hash="voltagecontrols", **context):
         ),
     )
     page.route("http://testserver/static/**", lambda route: route.abort())
+    asset = "/viewer-components/molecule-pill.js"
+    response = TestClient(app).get(asset)
+    assert response.is_success
+    page.route(
+        "http://testserver" + asset,
+        lambda route: route.fulfill(
+            body=response.content, content_type="text/javascript"
+        ),
+    )
     page.goto(f"http://testserver/#{hash}")
     page.add_style_tag(path=str(STATIC_CSS))
     page.add_script_tag(path=str(STATIC_JS))
@@ -242,7 +274,7 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
     ]
     options = {
         id: {
-            **cluster_display(name, attrs["data-charge"]),
+            **cluster_display(**annotation(name)),
             "pathway_count": 10 if id == 4 else id,
         }
         for id, name, attrs in form.cluster.choices[1:]
@@ -367,7 +399,7 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
     result = dialog.locator("[data-cluster-option]:visible")
     expect(result).to_have_count(1)
     expect(empty_results).to_be_hidden()
-    pill = result.locator("[tabindex='0']").filter(has_text="HSO₄⁻")
+    pill = result.get_by_role("button", name="HSO₄⁻", exact=True)
     pill.hover()
     expect(result.get_by_role("tooltip", name="bisulfate")).to_be_visible()
     pill.focus()
@@ -375,7 +407,7 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
     pill.click()
     expect(dialog).to_be_visible()
     expect(result.locator("sub")).to_have_text(["2", "2"])
-    expect(pill).to_have_class(re.compile("bg-rose-50"))
+    expect(pill).to_have_css("background-color", "rgb(255, 228, 230)")
     result.get_by_role("cell").first.click(position={"x": 2, "y": 2})
     expect(dialog).to_be_hidden()
     expect(page.get_by_role("button", name="Change cluster")).to_be_focused()
@@ -394,8 +426,8 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
     expect(dialog.locator("[data-cluster-option]:visible")).to_have_count(4)
     expect(minimum_pathways).to_have_attribute("aria-valuenow", "1")
     expect(maximum_size).to_have_attribute("aria-valuenow", "5")
-    expect(ions.get_by_role("button", name="NH₄⁺", exact=True)).to_have_class(
-        re.compile("bg-emerald-50")
+    expect(ions.get_by_role("button", name="NH₄⁺", exact=True)).to_have_css(
+        "background-color", "rgb(236, 253, 245)"
     )
     search.press("Escape")
     expect(dialog).to_be_hidden()
@@ -415,6 +447,14 @@ def test_grouped_pathway_variants_keep_separate_form_records(
                    (7, '1A_1SA_qh_negative', 10, -0.9, -1);
         INSERT INTO pathway VALUES (13, 1, 6, 3), (14, 1, 7, 4), (15, 1, 7, 6);
     """)
+    for i, name in cluster_db.db.execute(
+        "select id,common_name from cluster where id in (1,3,4,6,7)"
+    ).fetchall():
+        data = annotation(name)
+        cluster_db.db.execute(
+            "insert into cluster_annotation values (?,?,?)",
+            [i, json.dumps(data["constituents"]), json.dumps(data["variant"])],
+        )
     context = pathways_context(form, 1)
     assert [len(group["variants"]) for group in context["pathway_groups"]] == [4, 1]
     enabled_ids = []

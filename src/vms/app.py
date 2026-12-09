@@ -37,10 +37,8 @@ from wtforms.fields.choices import SelectChoice
 from .cluster_info import (
     cluster_display,
     cluster_displays,
-    cluster_provenance,
+    detail_structures,
     display_text,
-    enrich_cluster,
-    read_cluster_display,
 )
 from .configuration import recorded_settings
 from .db import DatabaseMiddleware, get_connection, open_result_db
@@ -69,16 +67,16 @@ def render_template(request, path, **context):
 def selectable_clusters():
     db = get_connection()
     rows = db.db.execute(
-        "SELECT c.id, c.common_name, c.charge, c.ase_mol_id, p.pathway_count "
+        "SELECT c.id, p.pathway_count "
         "FROM cluster c JOIN (SELECT cluster_id, count(*) AS pathway_count "
         "FROM pathway GROUP BY cluster_id) p ON c.id = p.cluster_id"
     ).fetchall()
     displays = cluster_displays(
-        db.ase_db,
-        ((id, name, charge, ase_id) for id, name, charge, ase_id, _ in rows),
+        db.db,
+        [row[0] for row in rows],
         separate_sources=True,
     )
-    for id, _, _, _, pathway_count in rows:
+    for id, pathway_count in rows:
         display = displays[id]
         display["pathway_count"] = pathway_count
         display["molecule_count"] = sum(
@@ -237,14 +235,15 @@ async def cluster_source_fragment(request):
     row = (
         get_connection()
         .db.execute(
-            "SELECT common_name, import_info FROM cluster WHERE id = ?",
+            "SELECT c.common_name, c.import_info, a.variant FROM cluster c "
+            "LEFT JOIN cluster_annotation a ON c.id=a.cluster_id WHERE c.id = ?",
             [request.path_params["cluster_id"]],
         )
         .fetchone()
     )
     if row is None:
         raise HTTPException(404)
-    name, raw_info = row
+    name, raw_info, variant = row
     info = json.loads(raw_info) if raw_info else {}
     metadata = info.get("import_metadata") or {}
     outputs = [
@@ -255,10 +254,45 @@ async def cluster_source_fragment(request):
     return render_template(
         request,
         "settings/_cluster_source.html",
-        name=metadata.get("name") or cluster_provenance(name)[0],
+        name=metadata.get("name") or name,
         metadata=metadata,
+        variant=json.loads(variant or "{}"),
         provenance=info.get("provenance") or {},
         outputs=outputs,
+    )
+
+
+def cluster_structure_fragment(request):
+    db = get_connection()
+    cluster_id = request.path_params["cluster_id"]
+    declared = cluster_displays(db.db, [cluster_id]).get(cluster_id)
+    if declared is None:
+        raise HTTPException(404)
+    views, blocks = detail_structures(db, cluster_id, declared)
+    raw = None
+    if not views and db.ase_db is not None:
+        ase_id = db.db.execute(
+            "select ase_mol_id from cluster where id=?", [cluster_id]
+        ).fetchone()[0]
+        if ase_id is not None:
+            from io import StringIO
+
+            from ase.io import write
+
+            xyz = StringIO()
+            write(xyz, db.ase_db.get(ase_id).toatoms(), format="xyz")
+            raw = xyz.getvalue()
+    return render_template(
+        request,
+        "settings/_cluster_structures.html",
+        views=views,
+        blocks=blocks,
+        declared=declared,
+        raw=raw,
+        modes={
+            basis: (["3D"] if blocks[basis] else []) + list(view["pictures"])
+            for basis, view in views.items()
+        },
     )
 
 
@@ -274,9 +308,15 @@ def pathways_context(form, cluster_id, *, submitted=False, details=True):
         .replace({pd.NA: None})
     )
     clusters = {}
+    labels = cluster_displays(db.db, cluster_df["id"].tolist())
     for cluster in cluster_df.itertuples():
         cluster = cluster._asdict()
-        enrich_cluster(db.ase_db, cluster, details=details)
+        cluster["display"] = labels[cluster["id"]]
+        if details and db.ase_db is not None and cluster.get("ase_mol_id") is not None:
+            atoms = db.ase_db.get(int(cluster["ase_mol_id"])).toatoms()
+            cluster.update(
+                formula=atoms.get_chemical_formula(), symbols=str(atoms.symbols)
+            )
         clusters[cluster["id"]] = cluster
     pathways_relations = db.pathways_query(parent=cluster_id).fetchdf()
     pathways = []
@@ -566,12 +606,9 @@ def result_job(jobid):
 
 def job_cluster_label(job):
     if display := job.get("cluster_display"):
-        if "source" not in display:
-            source, variant = cluster_provenance(display.get("name"))
-            return {**display, "source": source, "variant": variant}
         return display
     if label := job.get("cluster_label"):
-        return cluster_display(label, None)
+        return cluster_display(label)
     cluster_id = job.get("result", {}).get("cluster") or job.get("failure", {}).get(
         "cluster_id"
     )
@@ -580,11 +617,11 @@ def job_cluster_label(job):
         cluster = (
             db.clusters_query()
             .filter(ColumnExpression("id") == ConstantExpression(cluster_id))
-            .select("common_name, charge, ase_mol_id")
+            .select("id")
             .fetchone()
         )
         if cluster:
-            return read_cluster_display(db.ase_db, *cluster)
+            return cluster_displays(db.db, [cluster_id])[cluster_id]
         return f"Cluster {cluster_id}"
     return None
 
@@ -707,6 +744,7 @@ async def transmissioncalc(request):
                 experiment_id=result["experiment"],
                 cluster_id=result["cluster"],
                 is_single_pathway=False,
+                include_product_id=True,
             )
     except FileNotFoundError:
         return redirect_to_jobs(request)
@@ -732,20 +770,14 @@ async def transmissioncalc(request):
 
     clusters = []
     db = get_connection()
-    names = df.loc[df["intensity"] != 0, "product_name"].unique().tolist()
-    labels = {
-        name: read_cluster_display(db.ase_db, name, charge, ase_id)
-        for name, charge, ase_id in db.db.execute(
-            "SELECT common_name, charge, ase_mol_id FROM cluster WHERE common_name = ANY(?)",
-            [names],
-        ).fetchall()
-    }
+    ids = df.loc[df["intensity"] != 0, "product_id"].unique().tolist()
+    labels = cluster_displays(db.db, ids)
     for _, row in df.iterrows():
         if row["intensity"] == 0:
             continue
         clusters.append(
             {
-                "cluster": labels.get(row["product_name"], row["product_name"]),
+                "cluster": labels.get(row["product_id"], row["product_name"]),
                 "mass": row["atomic_mass"],
                 "count": (
                     counts["input_clusters"] * row["intensity"]
@@ -797,6 +829,9 @@ app = Starlette(
     routes=[
         Route("/", settings, methods=["GET", "POST"]),
         Route("/fragments/pathways", pathways_fragment),
+        Route(
+            "/fragments/cluster-structure/{cluster_id:int}", cluster_structure_fragment
+        ),
         Route("/fragments/cluster-source/{cluster_id:int}", cluster_source_fragment),
         Route("/fragments/hypothetical-spectrogram", hypothetical_spectrogram_fragment),
         Route("/fragments/instrument", instrument_fragment),
@@ -825,6 +860,11 @@ app = Starlette(
             "/analysis/results/{jobid}/transmission/{model}/calc",
             transmissioncalc,
             name="transmissioncalc",
+        ),
+        Mount(
+            "/viewer-components",
+            StaticFiles(packages=[("apitofresview", "static/components")]),
+            name="viewer-components",
         ),
         Mount("/analysis/bokeh", bokeh_application, name="bokeh"),
         Mount(

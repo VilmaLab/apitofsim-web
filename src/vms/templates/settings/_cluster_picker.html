@@ -159,7 +159,7 @@
                                     data-pathways="{{ option.pathway_count }}" data-size="{{ option.molecule_count }}"
                                     data-molecules="{{ option.constituents|map(attribute='text')|join(' ') }}"
                                     data-search="{{ [option.text, option.source, option.variant or '', option.name or '', option.constituents|map(attribute='common_name')|join(' ')]|join(' ') }}"
-                                    @click="if (!$event.target.closest('[data-molecule-tooltip]')) choose($el.dataset.clusterOption)"
+                                    @click="if (!$event.target.closest('molecule-pill[common-name]')) choose($el.dataset.clusterOption)"
                                     :class="{ 'bg-blue-50': selected === $el.dataset.clusterOption }"
                                     x-show="matchingIds.includes($el.dataset.clusterOption)">
                                     <td class="px-1.5 py-2 sm:px-2">{{ cluster_label(option, metadata=false) }}</td>

@@ -25,25 +25,63 @@ AlpineModule.data('clusterPicker', clusterpicker);
 AlpineModule.data('pathwayGroup', pathwaygroup);
 AlpineModule.data('settingsForm', settingsform);
 AlpineModule.data('unitswitcher', unitswitcher);
-AlpineModule.data('moleculeViewer', () => ({
-  observer: null as ResizeObserver | null,
+AlpineModule.data('clusterStructure', () => {
+  let viewer: ReturnType<typeof $3Dmol.createViewer> | undefined;
+  let previousCoordinates: string | undefined;
+  let previousBlock: string | undefined;
+  let observer: ResizeObserver;
+  return {
+    blocks: {} as Record<string, Record<string, string>>,
+    modes: {} as Record<string, string[]>,
+    basis: 'constituents',
+    preferredCoordinates: 'cluster',
+    diagramPreference: null as string | null,
+    get coordinates() {
+      const blocks = this.blocks[this.basis];
+      return blocks[this.preferredCoordinates] ? this.preferredCoordinates : Object.keys(blocks)[0];
+    },
+    get mode() {
+      const preferred = this.diagramPreference;
+      return preferred && this.modes[this.basis].includes(preferred) ? preferred : this.modes[this.basis][0];
+    },
+    init() {
+      this.blocks = JSON.parse(this.$el.dataset.blocks!);
+      this.modes = JSON.parse(this.$refs.availableModes.textContent!);
+      if (!this.blocks.constituents) this.basis = 'geometry';
+      const canvas = this.$refs.canvas;
+      const draw = () => {
+        if (!canvas.clientWidth || !canvas.clientHeight || this.mode !== '3D') return;
+        const coord = this.coordinates;
+        const block = this.blocks[this.basis][coord];
+        if (!block) return;
+        viewer ??= $3Dmol.createViewer(canvas, { backgroundColor: 'white' });
+        viewer.resize();
+        if (block !== previousBlock) {
+          viewer.removeAllModels();
+          viewer.addModel(block, 'sdf');
+          viewer.setStyle({}, { stick: {} });
+          viewer.setStyle({ bonds: 0 }, { sphere: { scale: 0.3 } });
+          if (coord !== 'cluster' || coord !== previousCoordinates) viewer.zoomTo();
+          previousBlock = block;
+          previousCoordinates = coord;
+        }
+        viewer.render();
+      };
+      this.$watch('basis', () => this.$nextTick(draw));
+      this.$watch('preferredCoordinates', () => this.$nextTick(draw));
+      observer = new ResizeObserver(draw);
+      observer.observe(canvas);
+    },
+    destroy() { observer.disconnect(); viewer?.clear(); },
+  };
+});
+AlpineModule.data('coordinateCloud', () => ({
   init() {
-    const element = this.$el as HTMLDivElement;
-    // The viewer needs a nonzero canvas when the diagram first becomes visible.
-    this.observer = new ResizeObserver(([entry], observer) => {
-      if (!entry.contentRect.width || !entry.contentRect.height) return;
-      observer.disconnect();
-      const viewer = $3Dmol.createViewer(element, { backgroundColor: 'white' });
-      viewer.addModel(JSON.parse(element.dataset.molblock!), 'sdf');
-      viewer.setStyle({}, { stick: {} });
-      viewer.setStyle({ bonds: 0 }, { sphere: { scale: 0.3 } });
-      viewer.zoomTo();
-      viewer.render();
-    });
-    this.observer.observe(element);
-  },
-  destroy() {
-    this.observer?.disconnect();
+    const viewer = $3Dmol.createViewer(this.$el, { backgroundColor: 'white' });
+    viewer.addModel(this.$el.dataset.xyz!, 'xyz');
+    viewer.setStyle({}, {sphere: {scale: 0.3}});
+    viewer.zoomTo();
+    viewer.render();
   },
 }));
 AlpineModule.data('resultFrame', () => ({

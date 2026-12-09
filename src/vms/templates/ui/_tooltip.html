@@ -1,5 +1,5 @@
-{% macro tooltip_text(text, id=none) -%}
-    <span {% if id %}id="{{ id }}"{% else %}:id="$id('molecule-tooltip')"{% endif %}
+{% macro tooltip_text(text, id) -%}
+    <span id="{{ id }}"
           role="tooltip" hidden :hidden="!open"
           class="absolute left-1/2 top-full z-20 w-max max-w-[min(18rem,calc(100vw-2rem))] -translate-x-1/2 rounded-md border border-gray-300 bg-white px-3 py-2 text-left text-sm font-normal leading-snug text-gray-900 shadow-lg">
         {{ text }}

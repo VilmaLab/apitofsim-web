@@ -1,0 +1,51 @@
+{% from "ui/_cluster_label.html" import cluster_label %}
+{% if views %}
+<div x-data="clusterStructure" x-effect="diagramPreference = preferredDiagramMode" data-blocks="{{ blocks|tojson|forceescape }}">
+    {% for basis, view in views.items() %}
+    <div x-show="basis === '{{ basis }}'">
+        <h3 class="text-lg font-medium">{{ view.title }} <small>({{ declared.name }})</small></h3>
+        {% if view.differs %}<p>Declared composition: {{ cluster_label(declared) }}</p>{% endif %}
+    </div>
+    {% endfor %}
+    <div role="group" aria-label="Bonds" class="my-2 flex flex-wrap gap-1">
+        {% for basis in ['constituents','geometry'] %}
+        <button type="button" class="rounded border px-2 py-1 text-sm aria-pressed:bg-blue-700 aria-pressed:text-white disabled:opacity-50"
+                :aria-pressed="basis === '{{ basis }}'" @click="basis = '{{ basis }}'" {% if basis not in views %}disabled{% endif %}>Bonds from {{ basis }}</button>
+        {% endfor %}
+    </div>
+    <div x-show="showDiagram" class="mb-2">
+        <div role="group" aria-label="Diagram controls" class="flex flex-wrap gap-1">
+            {% for mode in ['3D','2D','ACS'] %}
+            <button type="button" class="rounded border px-2 text-sm aria-pressed:bg-blue-700 aria-pressed:text-white disabled:opacity-50"
+                    @click="preferredDiagramMode = '{{ mode }}'" :aria-pressed="mode === '{{ mode }}'"
+                    :disabled="!modes[basis].includes('{{ mode }}')">{{ mode }}</button>
+            {% endfor %}
+            <button type="button" class="px-2 text-sm underline" @click="showDiagram = false">Hide diagram</button>
+        </div>
+        <div class="relative mx-auto aspect-square w-full max-w-[400px] bg-white" x-show="mode === '3D'">
+            <div class="relative size-full" x-ref="canvas"></div>
+            <div class="absolute bottom-1 left-1 flex flex-wrap gap-1" role="group" aria-label="Coordinates">
+                {% for coord in ['cluster','molecule'] %}
+                <button type="button" class="rounded border bg-white px-2 text-sm aria-pressed:bg-blue-700 aria-pressed:text-white disabled:opacity-50"
+                        @click="preferredCoordinates = '{{ coord }}'" :aria-pressed="coordinates === '{{ coord }}'"
+                        :disabled="!blocks[basis]['{{ coord }}']">{{ coord|capitalize }} coordinates</button>
+                {% endfor %}
+            </div>
+        </div>
+        {% for basis, view in views.items() %}
+        {% for mode, svg in view.pictures.items() %}
+        <div class="mx-auto aspect-square w-full max-w-[400px] [&>svg]:size-full" x-show="basis === '{{ basis }}' && mode === '{{ mode }}'">{{ svg|safe }}</div>
+        {% endfor %}
+        {% if view.mapped %}<p class="text-sm" x-show="basis === '{{ basis }}' && mode === '3D' && coordinates === 'cluster'">Constituent atoms mapped by proximity.</p>{% endif %}
+        {% endfor %}
+    </div>
+    <button type="button" x-show="!showDiagram" class="px-2 text-sm underline" @click="showDiagram = true">Show diagram</button>
+    {% for basis, view in views.items() %}
+    <p class="break-all py-1 text-sm" x-show="basis === '{{ basis }}'">SMILES <code>{{ view.smiles }}</code></p>
+    {% endfor %}
+    <script type="application/json" x-ref="availableModes">{{ modes|tojson }}</script>
+</div>
+{% else %}
+<h3 class="text-lg font-medium">{{ cluster_label(declared) }}</h3>
+{% if raw %}<div class="relative mx-auto aspect-square max-w-[400px]" x-data="coordinateCloud" data-xyz="{{ raw }}"></div>{% endif %}
+{% endif %}
