@@ -39,8 +39,19 @@ jobs:
       - name: Install project and test dependencies
         run: uv sync --locked --all-groups --all-extras
 
+      - name: Get Playwright version
+        id: playwright-version
+        run: echo "version=$(.venv/bin/python -c 'from importlib.metadata import version; print(version("playwright"))')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Chromium headless shell
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}
+
       - name: Install Chromium
-        run: .venv/bin/playwright install --with-deps chromium
+        # Reuse cached browser binaries, but still install system dependencies.
+        run: .venv/bin/playwright install --with-deps --only-shell chromium
 
       - name: Build frontend assets
         # Browser tests also load assets directly, before the server starts.
