@@ -37,6 +37,16 @@ def test_switch_coordinates_and_bonds(page, test_db):
     canvas = page.locator("canvas")
     expect(canvas).to_be_visible()
 
+    controls = page.get_by_role("group", name="Diagram controls")
+    coordinates = page.get_by_role("group", name="Coordinates")
+    diagram = canvas.bounding_box()
+    top = controls.bounding_box()
+    bottom = coordinates.bounding_box()
+    assert 0 <= top["y"] - diagram["y"] <= 8
+    assert 0 <= diagram["x"] + diagram["width"] - top["x"] - top["width"] <= 8
+    assert 0 <= bottom["x"] - diagram["x"] <= 8
+    assert 0 <= diagram["y"] + diagram["height"] - bottom["y"] - bottom["height"] <= 8
+
     def positions():
         return canvas.evaluate(
             "(c)=>c._3dmol_viewer.getModel().selectedAtoms({}).map(a=>[a.elem,a.x,a.y,a.z]).sort()"
@@ -57,5 +67,12 @@ def test_switch_coordinates_and_bonds(page, test_db):
     )
     expect(page.locator("code:visible")).to_have_text(smiles)
     page.get_by_role("button", name="2D", exact=True).click()
-    expect(page.locator("svg:visible")).to_be_visible()
+    expect(
+        page.locator("svg:visible").filter(has_not=page.locator("use"))
+    ).to_be_visible()
     expect(page.get_by_role("button", name="Cluster coordinates")).to_be_hidden()
+    page.get_by_role("button", name="Hide diagram").click()
+    show = page.get_by_role("button", name="Show diagram")
+    expect(show).to_be_focused()
+    show.click()
+    expect(page.get_by_role("button", name="Hide diagram")).to_be_focused()
