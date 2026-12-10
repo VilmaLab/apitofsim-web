@@ -34,6 +34,13 @@
 <body class="{% block body_class %}min-h-dvh p-2 pb-20 roomy:p-4 roomy:pb-24 relative{% endblock %}" {% block body_attrs %}{% endblock %}>
     <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" focusable="false">
         <defs>
+            <!-- Fullscreen tool icon from BokehJS -->
+            <symbol id="bokeh-fullscreen" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="16" width="5" height="5" rx="1" />
+              <path d="M4 12v-6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-6" />
+              <path d="M12 8h4v4" />
+              <path d="M16 8l-5 5" />
+            </symbol>
             <!-- Font Awesome Free 7.3.1, https://fontawesome.com/license/free (Icons: CC BY 4.0), Copyright 2026 Fonticons, Inc. -->
             <symbol id="fa-xmark" viewBox="0 0 384 512"><path fill="currentColor" d="M55.1 73.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L147.2 256 9.9 393.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192.5 301.3 329.9 438.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.8 256 375.1 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192.5 210.7 55.1 73.4z"/></symbol>
             <symbol id="fa-stop" viewBox="0 0 448 512"><path fill="currentColor" d="M64 32l320 0c35.3 0 64 28.7 64 64l0 320c0 35.3-28.7 64-64 64L64 480c-35.3 0-64-28.7-64-64L0 96C0 60.7 28.7 32 64 32z"/></symbol>

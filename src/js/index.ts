@@ -34,6 +34,7 @@ AlpineModule.data('clusterStructure', () => {
     blocks: {} as Record<string, Record<string, string>>,
     modes: {} as Record<string, string[]>,
     basis: 'constituents',
+    fullscreen: false,
     preferredCoordinates: 'cluster',
     diagramPreference: null as string | null,
     get coordinates() {

@@ -11,52 +11,62 @@
 {% set toggle = "min-h-7 border-gray-300 px-2 enabled:hover:bg-gray-100 aria-pressed:bg-blue-700 aria-pressed:text-white disabled:opacity-50" %}
 <tbody x-data="clusterStructure" x-effect="diagramPreference = preferredDiagramMode" data-blocks="{{ blocks|tojson|forceescape }}">
 <tr><td colspan="2">
-    <div role="group" aria-label="Bonds" class="{{ group }} my-2 w-fit">
-        <span class="self-center px-2 font-normal">Bonds:</span>
-        {% for basis in ['constituents','geometry'] %}
-        <button type="button" class="{{ toggle }} border-l"
-                :aria-pressed="basis === '{{ basis }}'" @click="basis = '{{ basis }}'" {% if basis not in views %}disabled{% endif %}>{{ basis|capitalize }}</button>
-        {% endfor %}
-    </div>
-    <div x-show="showDiagram" class="mb-2">
-        <div class="relative mx-auto aspect-square w-full max-w-[400px] border border-gray-300 bg-white">
-            <div class="relative size-full" x-show="mode === '3D'" x-ref="canvas"></div>
-            {% for basis, view in views.items() %}
-            {% for mode, svg in view.pictures.items() %}
-            <div class="size-full [&>svg]:size-full" x-show="basis === '{{ basis }}' && mode === '{{ mode }}'">{{ svg|safe }}</div>
-            {% endfor %}
-            {% endfor %}
-            <div class="{{ group }} absolute z-10 top-1 right-1" role="group" aria-label="Diagram controls">
-                {% for mode in ['3D','2D','ACS'] %}
-                <button type="button" class="{{ toggle }} border-r"
-                        @click="preferredDiagramMode = '{{ mode }}'" :aria-pressed="mode === '{{ mode }}'"
-                        :disabled="!modes[basis].includes('{{ mode }}')">{{ mode }}</button>
-                {% endfor %}
-                <button type="button" class="inline-flex min-h-7 items-center px-2 hover:bg-gray-100"
-                        aria-label="Hide diagram" x-ref="hideDiagram"
-                        @click="showDiagram = false; $nextTick(() => $refs.showDiagram.focus())">
-                    <svg class="size-3" aria-hidden="true"><use href="#fa-xmark"></use></svg>
-                </button>
-            </div>
-            <div class="{{ group }} absolute z-10 bottom-1 left-1" role="group" aria-label="Coordinates" x-show="mode === '3D'">
-                <span class="self-center px-2 font-normal">Coordinates:</span>
-                {% for coord in ['cluster','molecule'] %}
-                <button type="button" class="{{ toggle }} border-l" aria-label="{{ coord|capitalize }} coordinates"
-                        @click="preferredCoordinates = '{{ coord }}'" :aria-pressed="coordinates === '{{ coord }}'"
-                        :disabled="!blocks[basis]['{{ coord }}']">{{ coord|capitalize }}</button>
-                {% endfor %}
-            </div>
-            {% for basis, view in views.items() if view.mapped %}
-            <template x-if="basis === '{{ basis }}' && mode === '3D' && coordinates === 'cluster' && showDiagram">
-                <div class="absolute bottom-1 right-1 z-10">
-                    {{ tooltip("Constituent atoms mapped by proximity.", "proximity-" ~ cluster_id ~ "-" ~ basis, "proximity mapping", warning=True) }}
-                </div>
-            </template>
+    <div x-ref="viewer" class="relative bg-white"
+         @fullscreenchange="fullscreen = document.fullscreenElement === $el">
+        <div role="group" aria-label="Bonds" class="{{ group }} w-fit"
+             :class="fullscreen ? 'absolute top-1 left-1 z-10 max-[380px]:top-10' : 'my-2'">
+            <span class="self-center px-2 font-normal">Bonds:</span>
+            {% for basis in ['constituents','geometry'] %}
+            <button type="button" class="{{ toggle }} border-l"
+                    :aria-pressed="basis === '{{ basis }}'" @click="basis = '{{ basis }}'" {% if basis not in views %}disabled{% endif %}>{{ basis|capitalize }}</button>
             {% endfor %}
         </div>
+        <div x-show="showDiagram" :class="fullscreen ? 'h-full' : 'mb-2'">
+            <div class="relative mx-auto w-full bg-white"
+                 :class="fullscreen ? 'h-full' : 'aspect-square max-w-[400px] border border-gray-300'">
+                <div class="relative size-full" x-show="mode === '3D'" x-ref="canvas"></div>
+                {% for basis, view in views.items() %}
+                {% for mode, svg in view.pictures.items() %}
+                <div class="size-full [&>svg]:size-full" x-show="basis === '{{ basis }}' && mode === '{{ mode }}'">{{ svg|safe }}</div>
+                {% endfor %}
+                {% endfor %}
+                <div class="{{ group }} absolute z-10 top-1 right-1" role="group" aria-label="Diagram controls">
+                    <button type="button" aria-label="Fullscreen" title="Fullscreen" :aria-pressed="fullscreen"
+                            x-show="document.fullscreenEnabled" class="{{ toggle }} inline-flex items-center border-r"
+                            @click="fullscreen ? document.exitFullscreen() : $refs.viewer.requestFullscreen()">
+                        <svg class="size-4" aria-hidden="true"><use href="#bokeh-fullscreen"></use></svg>
+                    </button>
+                    {% for mode in ['3D','2D','ACS'] %}
+                    <button type="button" class="{{ toggle }} border-r"
+                            @click="preferredDiagramMode = '{{ mode }}'" :aria-pressed="mode === '{{ mode }}'"
+                            :disabled="!modes[basis].includes('{{ mode }}')">{{ mode }}</button>
+                    {% endfor %}
+                    <button type="button" class="inline-flex min-h-7 items-center px-2 hover:bg-gray-100"
+                            aria-label="Hide diagram" x-ref="hideDiagram"
+                            @click="if (fullscreen) await document.exitFullscreen(); showDiagram = false; $nextTick(() => $refs.showDiagram.focus())">
+                        <svg class="size-3" aria-hidden="true"><use href="#fa-xmark"></use></svg>
+                    </button>
+                </div>
+                <div class="{{ group }} absolute z-10 bottom-1 left-1" role="group" aria-label="Coordinates" x-show="mode === '3D'">
+                    <span class="self-center px-2 font-normal">Coordinates:</span>
+                    {% for coord in ['cluster','molecule'] %}
+                    <button type="button" class="{{ toggle }} border-l" aria-label="{{ coord|capitalize }} coordinates"
+                            @click="preferredCoordinates = '{{ coord }}'" :aria-pressed="coordinates === '{{ coord }}'"
+                            :disabled="!blocks[basis]['{{ coord }}']">{{ coord|capitalize }}</button>
+                    {% endfor %}
+                </div>
+                {% for basis, view in views.items() if view.mapped %}
+                <template x-if="basis === '{{ basis }}' && mode === '3D' && coordinates === 'cluster' && showDiagram">
+                    <div class="absolute bottom-1 right-1 z-10">
+                        {{ tooltip("Constituent atoms mapped by proximity.", "proximity-" ~ cluster_id ~ "-" ~ basis, "proximity mapping", warning=True) }}
+                    </div>
+                </template>
+                {% endfor %}
+            </div>
+        </div>
     </div>
-    <button type="button" x-show="!showDiagram" class="mx-auto block rounded px-2 py-1 text-xs text-blue-700 hover:underline"
-            x-ref="showDiagram" @click="showDiagram = true; $nextTick(() => $refs.hideDiagram.focus())">Show diagram</button>
+    <button type="button" hidden :hidden="showDiagram" class="mx-auto block rounded px-2 py-1 text-xs text-blue-700 hover:underline"
+            x-ref="showDiagram" @click="showDiagram = true; $nextTick(() => requestAnimationFrame(() => $refs.hideDiagram.focus()))">Show diagram</button>
     <script type="application/json" x-ref="availableModes">{{ modes|tojson }}</script>
 </td></tr>
 {% for basis, view in views.items() %}
