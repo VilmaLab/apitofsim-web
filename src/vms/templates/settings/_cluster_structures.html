@@ -1,4 +1,5 @@
 {% from "ui/_cluster_label.html" import cluster_label %}
+{% from "ui/_tooltip.html" import tooltip %}
 {% macro molecule_rows(label, basis=none) %}
     <tr {% if basis %}x-show="basis === '{{ basis }}'"{% endif %}><td class="p-1 pr-4">Names</td><td class="p-1">
         {% for part in label.constituents %}{{ part.common_name or part.text }}{% if part.count > 1 %} ×{{ part.count }}{% endif %}{{ " · " if not loop.last }}{% endfor %}
@@ -45,10 +46,14 @@
                         :disabled="!blocks[basis]['{{ coord }}']">{{ coord|capitalize }}</button>
                 {% endfor %}
             </div>
+            {% for basis, view in views.items() if view.mapped %}
+            <template x-if="basis === '{{ basis }}' && mode === '3D' && coordinates === 'cluster' && showDiagram">
+                <div class="absolute bottom-1 right-1 z-10">
+                    {{ tooltip("Constituent atoms mapped by proximity.", "proximity-" ~ cluster_id ~ "-" ~ basis, "proximity mapping", warning=True) }}
+                </div>
+            </template>
+            {% endfor %}
         </div>
-        {% for basis, view in views.items() %}
-        {% if view.mapped %}<p class="text-sm" x-show="basis === '{{ basis }}' && mode === '3D' && coordinates === 'cluster'">Constituent atoms mapped by proximity.</p>{% endif %}
-        {% endfor %}
     </div>
     <button type="button" x-show="!showDiagram" class="mx-auto block rounded px-2 py-1 text-xs text-blue-700 hover:underline"
             x-ref="showDiagram" @click="showDiagram = true; $nextTick(() => $refs.hideDiagram.focus())">Show diagram</button>
