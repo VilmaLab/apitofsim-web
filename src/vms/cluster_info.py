@@ -61,9 +61,8 @@ def detail_structures(db, cluster_id):
     views = {}
     blocks = {}
     for basis, graph in cluster_structures(db.db, cluster_id).items():
-        mol = Chem.MolFromMolBlock(graph["graph"], removeHs=False)
-        drawing = Chem.RemoveHs(mol)
-        smiles = Chem.MolToSmiles(drawing)
+        drawing = Chem.MolFromMolBlock(graph["graph"], removeHs=False)
+        smiles = Chem.MolToSmiles(Chem.RemoveHs(drawing))
         rdDepictor.Compute2DCoords(drawing)
         pictures = {"2D": Draw.MolToSVG(drawing, size=(400, 400))}
         if drawing.GetNumBonds():
