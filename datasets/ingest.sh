@@ -3,7 +3,6 @@ shopt -s globstar
 set -euo pipefail
 IFS=$'\n\t'
 
-export RCLONE_S3_ENDPOINT=https://a3s.fi
 for ds in alfaouri2022 atomprod besel2020 tunning; do
     rclone copyto --ignore-checksum ":s3,env_auth:apitofsim-data/$ds.zstd" "$ds.zstd"
     mkdir -p "$ds"
@@ -22,6 +21,6 @@ else
 fi
 
 if [ -n "${SKIP_UPLOAD}" ]; then
-    rclone copy database.apitofsim.tar.zst :s3,env_auth:apitofsim-data
-    rclone copy database_test.apitofsim.tar.zst :s3,env_auth:apitofsim-data-public
+    rclone copy database.apitofsim.tar.zst s3allas:apitofsim-data
+    rclone copy database_test.apitofsim.tar.zst s3allas:apitofsim-data-public
 fi

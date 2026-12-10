@@ -1,8 +1,8 @@
 The datasets can be prepared and histograms precomputed into database form on Turso like so
 
- $ RCLONE_S3_ACCESS_KEY_ID=xxx \
-   RCLONE_S3_SECRET_ACCESS_KEY=xxx \
-   UV_PROJECT=/path/to/apitofsim \
+ $ module load allas-cli-utils # Needed on Turso
+ $ source allas_conf -m both --user robefran -p project_2013866 # Vary as needed
+ $ UV_PROJECT=/path/to/apitofsim \
    VCPKG_ROOT=/path/to/vcpkg
    ./ingest-turso.sh
 
