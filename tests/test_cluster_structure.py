@@ -78,6 +78,23 @@ def test_switch_coordinates_and_bonds(page, test_db):
     expect(warning).to_be_hidden()
     page.get_by_role("button", name="Cluster coordinates").click()
 
+    fullscreen = controls.get_by_role("button", name="Fullscreen")
+    fullscreen.click()
+    expect(fullscreen).to_have_attribute("aria-pressed", "true")
+    expanded = page.locator(":fullscreen")
+    expect(expanded.get_by_role("group", name="Coordinates")).to_be_visible()
+    expect(
+        expanded.get_by_role("button", name="More information about proximity mapping")
+    ).to_be_visible()
+    bonds = expanded.get_by_role("group", name="Bonds")
+    bounds = bonds.bounding_box()
+    assert bounds["x"] <= 8 and bounds["y"] <= 8
+    expect(canvas).to_have_css("width", f"{page.viewport_size['width']}px")
+    expect(canvas).to_have_css("height", f"{page.viewport_size['height']}px")
+    fullscreen.click()
+    expect(expanded).to_have_count(0)
+    expect(canvas).to_have_css("width", f"{diagram['width']}px")
+
     def positions():
         return canvas.evaluate(
             "(c)=>c._3dmol_viewer.getModel().selectedAtoms({}).map(a=>[a.elem,a.x,a.y,a.z]).sort()"
@@ -126,7 +143,10 @@ def test_switch_coordinates_and_bonds(page, test_db):
         page.locator("svg:visible").filter(has_not=page.locator("use"))
     ).to_be_visible()
     expect(page.get_by_role("button", name="Cluster coordinates")).to_be_hidden()
+    fullscreen.click()
+    expect(fullscreen).to_have_attribute("aria-pressed", "true")
     page.get_by_role("button", name="Hide diagram").click()
+    expect(expanded).to_have_count(0)
     show = page.get_by_role("button", name="Show diagram")
     expect(show).to_be_focused()
     show.click()
