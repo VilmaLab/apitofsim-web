@@ -285,6 +285,7 @@ def cluster_structure_fragment(request):
     return render_template(
         request,
         "settings/_cluster_structures.html",
+        cluster_id=cluster_id,
         views=views,
         blocks=blocks,
         declared=declared,

@@ -18,7 +18,11 @@ def test_switch_coordinates_and_bonds(page, test_db):
         views, blocks = detail_structures(db, cluster_id)
     modes = {basis: ["3D", *view["pictures"]] for basis, view in views.items()}
     content = templates.env.get_template("settings/_cluster_structures.html").render(
-        views=views, blocks=blocks, modes=modes, declared=declared
+        views=views,
+        blocks=blocks,
+        modes=modes,
+        declared=declared,
+        cluster_id=cluster_id,
     )
     static = Path(__file__).resolve().parents[1] / "src/vms/static"
     panel = (
@@ -58,6 +62,21 @@ def test_switch_coordinates_and_bonds(page, test_db):
     assert 0 <= diagram["x"] + diagram["width"] - top["x"] - top["width"] <= 8
     assert 0 <= bottom["x"] - diagram["x"] <= 8
     assert 0 <= diagram["y"] + diagram["height"] - bottom["y"] - bottom["height"] <= 8
+
+    warning = page.get_by_role(
+        "button", name="More information about proximity mapping"
+    )
+    tip = page.get_by_role("tooltip")
+    expect(tip).to_be_hidden()
+    warning.hover()
+    expect(tip).to_have_text("Constituent atoms mapped by proximity.")
+    page.keyboard.press("Escape")
+    expect(tip).to_be_hidden()
+    warning.focus()
+    expect(tip).to_be_visible()
+    page.get_by_role("button", name="Molecule coordinates").click()
+    expect(warning).to_be_hidden()
+    page.get_by_role("button", name="Cluster coordinates").click()
 
     def positions():
         return canvas.evaluate(
