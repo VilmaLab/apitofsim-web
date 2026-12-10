@@ -2,10 +2,13 @@
 
 {% macro cluster_details(cluster) %}
     <div class="min-w-0" x-show="current_cluster == {{ cluster.id }}">
-        <div hx-get="/fragments/cluster-structure/{{ cluster.id }}" hx-trigger="intersect once">
-            <h3 class="mb-2 text-lg font-medium">{{ cluster_label(cluster.display) }}</h3>
-        </div>
+        <h3 class="mb-2 text-lg font-medium" hx-get="/fragments/cluster-structure/{{ cluster.id }}" hx-trigger="intersect once"
+            hx-target="#structure-{{ cluster.id }}" hx-swap="outerHTML">
+            {{ cluster_label(cluster.display) if cluster.display.constituents else cluster.formula or 'Cluster' }}
+        </h3>
         <table class="w-full table-fixed text-left text-sm [&_td]:align-top [&_td]:break-words">
+            <tbody id="structure-{{ cluster.id }}"></tbody>
+            <tbody>
             <tr>
                 <td class="p-1 pr-4">Atomic mass</td>
                 <td class="p-1">{{ cluster.atomic_mass }} <span class="italic">Da</span></td>
@@ -68,6 +71,7 @@
                     </td>
                 </tr>
             {% endif %}
+            </tbody>
         </table>
     </div>
 {% endmacro %}

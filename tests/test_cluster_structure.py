@@ -15,21 +15,33 @@ def test_switch_coordinates_and_bonds(page, test_db):
             0
         ]
         declared = cluster_displays(db.db, [cluster_id])[cluster_id]
-        views, blocks = detail_structures(db, cluster_id, declared)
+        views, blocks = detail_structures(db, cluster_id)
     modes = {basis: ["3D", *view["pictures"]] for basis, view in views.items()}
     content = templates.env.get_template("settings/_cluster_structures.html").render(
         views=views, blocks=blocks, modes=modes, declared=declared
     )
     static = Path(__file__).resolve().parents[1] / "src/vms/static"
-    page.set_content(
-        """<div x-data="{showDiagram:true, preferredDiagramMode:null}">"""
-        + content
-        + "</div>"
+    panel = (
+        templates.env.get_template("settings/_render_pathways.html")
+        .make_module({"primary_cluster": None})
+        .cluster_details(dict(id=cluster_id, display=declared, electronic_energy=0))
     )
+    page.route(
+        "http://viewer.test/",
+        lambda route: route.fulfill(
+            content_type="text/html",
+            body=f"""<div x-data="{{current_cluster:{cluster_id}, showDiagram:true, preferredDiagramMode:null}}">{panel}</div>""",
+        ),
+    )
+    page.route(
+        "**/fragments/cluster-structure/*",
+        lambda route: route.fulfill(content_type="text/html", body=content),
+    )
+    page.goto("http://viewer.test/")
     page.add_style_tag(path=str(static / "index.css"))
     page.add_script_tag(path=str(static / "index.js"))
     expect(
-        page.get_by_role("button", name="Bonds from constituents")
+        page.get_by_role("button", name="Constituents", exact=True)
     ).to_have_attribute("aria-pressed", "true")
     expect(page.get_by_role("button", name="Cluster coordinates")).to_have_attribute(
         "aria-pressed", "true"
@@ -52,11 +64,35 @@ def test_switch_coordinates_and_bonds(page, test_db):
             "(c)=>c._3dmol_viewer.getModel().selectedAtoms({}).map(a=>[a.elem,a.x,a.y,a.z]).sort()"
         )
 
+    heading = page.get_by_role("heading")
+    expect(heading.locator("molecule-pill")).to_have_count(
+        len(declared["constituents"])
+    )
+    title = heading.text_content()
+    assert declared["name"] not in title
+    table = page.get_by_role("table")
+
+    def check_rows(basis):
+        cells = table.locator("tr:visible > td:first-child")
+        assert cells.all_text_contents()[1:5] == [
+            "Names",
+            "Molecules",
+            "SMILES",
+            "Atomic mass",
+        ]
+        pills = table.get_by_role("row", name="Molecules").locator("molecule-pill")
+        expect(pills).to_have_text(
+            [part["text"] for part in views[basis]["molecules"]["constituents"]]
+        )
+
+    check_rows("constituents")
     original = positions()
-    page.get_by_role("button", name="Bonds from geometry").click()
-    expect(page.get_by_role("button", name="Bonds from geometry")).to_have_attribute(
+    page.get_by_role("button", name="Geometry", exact=True).click()
+    expect(page.get_by_role("button", name="Geometry", exact=True)).to_have_attribute(
         "aria-pressed", "true"
     )
+    check_rows("geometry")
+    expect(heading).to_have_text(title)
     assert original == positions()
     smiles = views["geometry"]["smiles"]
     expect(page.locator("code:visible")).to_have_text(smiles)
