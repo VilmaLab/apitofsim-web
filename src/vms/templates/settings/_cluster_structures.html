@@ -1,21 +1,23 @@
 {% from "ui/_cluster_label.html" import cluster_label %}
+{% macro molecule_rows(label, basis=none) %}
+    <tr {% if basis %}x-show="basis === '{{ basis }}'"{% endif %}><td class="p-1 pr-4">Names</td><td class="p-1">
+        {% for part in label.constituents %}{{ part.common_name or part.text }}{% if part.count > 1 %} ×{{ part.count }}{% endif %}{{ " · " if not loop.last }}{% endfor %}
+    </td></tr>
+    <tr {% if basis %}x-show="basis === '{{ basis }}'"{% endif %}><td class="p-1 pr-4">Molecules</td><td class="p-1">{{ cluster_label(label, metadata=false) }}</td></tr>
+{% endmacro %}
 {% if views %}
-<div x-data="clusterStructure" x-effect="diagramPreference = preferredDiagramMode" data-blocks="{{ blocks|tojson|forceescape }}">
-    {% for basis, view in views.items() %}
-    <div x-show="basis === '{{ basis }}'">
-        <h3 class="text-lg font-medium">{{ view.title }} <small>({{ declared.name }})</small></h3>
-        {% if view.differs %}<p>Declared composition: {{ cluster_label(declared) }}</p>{% endif %}
-    </div>
-    {% endfor %}
-    <div role="group" aria-label="Bonds" class="my-2 flex flex-wrap gap-1">
+{% set group = "flex items-stretch overflow-hidden rounded border border-gray-300 bg-white text-xs font-semibold" %}
+{% set toggle = "min-h-7 border-gray-300 px-2 enabled:hover:bg-gray-100 aria-pressed:bg-blue-700 aria-pressed:text-white disabled:opacity-50" %}
+<tbody x-data="clusterStructure" x-effect="diagramPreference = preferredDiagramMode" data-blocks="{{ blocks|tojson|forceescape }}">
+<tr><td colspan="2">
+    <div role="group" aria-label="Bonds" class="{{ group }} my-2 w-fit">
+        <span class="self-center px-2 font-normal">Bonds:</span>
         {% for basis in ['constituents','geometry'] %}
-        <button type="button" class="rounded border px-2 py-1 text-sm aria-pressed:bg-blue-700 aria-pressed:text-white disabled:opacity-50"
-                :aria-pressed="basis === '{{ basis }}'" @click="basis = '{{ basis }}'" {% if basis not in views %}disabled{% endif %}>Bonds from {{ basis }}</button>
+        <button type="button" class="{{ toggle }} border-l"
+                :aria-pressed="basis === '{{ basis }}'" @click="basis = '{{ basis }}'" {% if basis not in views %}disabled{% endif %}>{{ basis|capitalize }}</button>
         {% endfor %}
     </div>
     <div x-show="showDiagram" class="mb-2">
-        {% set overlay = "absolute z-10 flex items-stretch overflow-hidden rounded border border-gray-300 bg-white text-xs font-semibold" %}
-        {% set toggle = "min-h-7 border-gray-300 px-2 enabled:hover:bg-gray-100 aria-pressed:bg-blue-700 aria-pressed:text-white disabled:opacity-50" %}
         <div class="relative mx-auto aspect-square w-full max-w-[400px] border border-gray-300 bg-white">
             <div class="relative size-full" x-show="mode === '3D'" x-ref="canvas"></div>
             {% for basis, view in views.items() %}
@@ -23,7 +25,7 @@
             <div class="size-full [&>svg]:size-full" x-show="basis === '{{ basis }}' && mode === '{{ mode }}'">{{ svg|safe }}</div>
             {% endfor %}
             {% endfor %}
-            <div class="{{ overlay }} top-1 right-1" role="group" aria-label="Diagram controls">
+            <div class="{{ group }} absolute z-10 top-1 right-1" role="group" aria-label="Diagram controls">
                 {% for mode in ['3D','2D','ACS'] %}
                 <button type="button" class="{{ toggle }} border-r"
                         @click="preferredDiagramMode = '{{ mode }}'" :aria-pressed="mode === '{{ mode }}'"
@@ -35,7 +37,7 @@
                     <svg class="size-3" aria-hidden="true"><use href="#fa-xmark"></use></svg>
                 </button>
             </div>
-            <div class="{{ overlay }} bottom-1 left-1" role="group" aria-label="Coordinates" x-show="mode === '3D'">
+            <div class="{{ group }} absolute z-10 bottom-1 left-1" role="group" aria-label="Coordinates" x-show="mode === '3D'">
                 <span class="self-center px-2 font-normal">Coordinates:</span>
                 {% for coord in ['cluster','molecule'] %}
                 <button type="button" class="{{ toggle }} border-l" aria-label="{{ coord|capitalize }} coordinates"
@@ -50,12 +52,16 @@
     </div>
     <button type="button" x-show="!showDiagram" class="mx-auto block rounded px-2 py-1 text-xs text-blue-700 hover:underline"
             x-ref="showDiagram" @click="showDiagram = true; $nextTick(() => $refs.hideDiagram.focus())">Show diagram</button>
-    {% for basis, view in views.items() %}
-    <p class="break-all py-1 text-sm" x-show="basis === '{{ basis }}'">SMILES <code>{{ view.smiles }}</code></p>
-    {% endfor %}
     <script type="application/json" x-ref="availableModes">{{ modes|tojson }}</script>
-</div>
+</td></tr>
+{% for basis, view in views.items() %}
+    {{ molecule_rows(view.molecules, basis) }}
+    <tr x-show="basis === '{{ basis }}'"><td class="p-1 pr-4">SMILES</td><td class="p-1"><code class="break-all">{{ view.smiles }}</code></td></tr>
+{% endfor %}
+</tbody>
 {% else %}
-<h3 class="text-lg font-medium">{{ cluster_label(declared) }}</h3>
-{% if raw %}<div class="relative mx-auto aspect-square max-w-[400px]" x-data="coordinateCloud" data-xyz="{{ raw }}"></div>{% endif %}
+<tbody>
+    {% if raw %}<tr><td colspan="2"><div class="relative mx-auto aspect-square max-w-[400px]" x-data="coordinateCloud" data-xyz="{{ raw }}"></div></td></tr>{% endif %}
+    {% if declared.constituents %}{{ molecule_rows(declared) }}{% endif %}
+</tbody>
 {% endif %}

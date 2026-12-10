@@ -57,16 +57,7 @@ def cluster_displays(connection, ids=None, *, separate_sources=False):
     return displays
 
 
-def composition_key(parts):
-    counts = Counter()
-    for part in parts:
-        counts[
-            (part["formula"], part["charge"], part.get("id") or part.get("smiles"))
-        ] += part["count"]
-    return counts
-
-
-def detail_structures(db, cluster_id, declared):
+def detail_structures(db, cluster_id):
     views = {}
     blocks = {}
     for basis, graph in cluster_structures(db.db, cluster_id).items():
@@ -90,18 +81,10 @@ def detail_structures(db, cluster_id, declared):
         except ValueError:
             pass
         blocks[basis] = coords
-        parts = graph["constituents"]
-        title = " · ".join(
-            (p["common_name"] or formula_text(p["formula"], p["charge"]))
-            + (f" ×{p['count']}" if p["count"] > 1 else "")
-            for p in parts
-        )
         views[basis] = dict(
-            title=title,
+            molecules=cluster_display(None, graph["constituents"]),
             smiles=smiles,
             pictures=pictures,
-            differs=bool(declared["constituents"])
-            and composition_key(parts) != composition_key(declared["constituents"]),
             mapped=graph["provenance"]["mapping"] == "proximity",
         )
     return views, blocks

@@ -268,7 +268,7 @@ def cluster_structure_fragment(request):
     declared = cluster_displays(db.db, [cluster_id]).get(cluster_id)
     if declared is None:
         raise HTTPException(404)
-    views, blocks = detail_structures(db, cluster_id, declared)
+    views, blocks = detail_structures(db, cluster_id)
     raw = None
     if not views and db.ase_db is not None:
         ase_id = db.db.execute(
