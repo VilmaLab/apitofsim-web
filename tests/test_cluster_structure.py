@@ -90,7 +90,11 @@ def test_switch_coordinates_and_bonds(page, test_db):
         }""")
 
     original_scene = scene()
+    # H5 has an N–H stick but belongs to the acid envelope via its nominal O–H bond.
     assert original_scene[1][4][3] == [0]
+    acid_copy = views["geometry"]["overlay"]["groups"][1][0]
+    ids = acid_copy["indices"]
+    assert any({ids[i], ids[j]} == {4, 6} for i, j in acid_copy["bonds"])
     legend = page.get_by_role("group", name="Declared constituents")
 
     def visible_shapes(count):
@@ -100,7 +104,7 @@ def test_switch_coordinates_and_bonds(page, test_db):
             timeout=5000,
         )
 
-    visible_shapes(4)
+    visible_shapes(3)
 
     viewport = page.viewport_size
     page.set_viewport_size({"width": 320, "height": 680})
@@ -111,23 +115,16 @@ def test_switch_coordinates_and_bonds(page, test_db):
     page.set_viewport_size(viewport)
     acid = legend.get_by_role("button").nth(1)
     acid.hover()
-    visible_shapes(2)
+    visible_shapes(1)
     acid.click()
     expect(acid).to_have_attribute("aria-pressed", "true")
     overlay.get_by_role("button", name="None").click()
     expect(legend).to_be_hidden()
     visible_shapes(0)
     assert scene() == original_scene
-    overlay.get_by_role("button", name="van der Waals").click()
-    expect(legend).to_be_hidden()
-    page.wait_for_function(
-        "() => Object.values(document.querySelector('canvas')._3dmol_viewer.surfaces).some(s => s[0].done)",
-        timeout=5000,
-    )
-    visible_shapes(0)
+    expect(overlay.get_by_role("button")).to_have_text(["None", "Constituents"])
     constituents.click()
-    visible_shapes(4)
-    assert canvas.evaluate("c => Object.keys(c._3dmol_viewer.surfaces).length") == 0
+    visible_shapes(3)
     assert scene() == original_scene
 
     controls = page.get_by_role("group", name="Diagram controls")
@@ -249,7 +246,6 @@ def test_switch_coordinates_and_bonds(page, test_db):
 
 def test_separate_molecule_copies():
     nominal = Chem.AddHs(Chem.MolFromSmiles("Cl.Cl.N.N"))
-    mol = Chem.AddHs(Chem.MolFromSmiles("[Cl-].[Cl-].[NH4+].[NH4+]"))
     declared = dict(
         graph=Chem.MolToMolBlock(nominal),
         constituents=[dict(count=2), dict(count=2)],
@@ -257,9 +253,15 @@ def test_separate_molecule_copies():
         atom_map=[0, 1, 2, 3, 4, 8, 5, 6, 7, 9, 10, 11],
     )
     geometry = dict(atom_map=list(range(12)), constituents=[])
-    overlay = constituent_overlay(declared, geometry, mol)
-    assert overlay["groups"][0] == [[0], [1], [4], [8]]
-    assert overlay["groups"][1] == [[2, 5, 6, 7], [3, 9, 10, 11]]
+    overlay = constituent_overlay(declared, geometry)
+    assert overlay["groups"][0] == [
+        dict(indices=[0, 4], bonds=[(0, 1)]),
+        dict(indices=[1, 8], bonds=[(0, 1)]),
+    ]
+    assert [copy["indices"] for copy in overlay["groups"][1]] == [
+        [2, 5, 6, 7],
+        [3, 9, 10, 11],
+    ]
     assert not overlay["proximity"]
 
 

@@ -3,7 +3,7 @@ import HtmxModule from 'htmx.org'
 import 'htmx-ext-sse'
 import '@rcarls/rc-range-slider/define';
 import $3Dmol, { type GLShape } from '3dmol';
-import { envelope } from './constituent-envelope.ts';
+import { envelope, type Constituent } from './constituent-envelope.ts';
 import {UnitSystem as UnitSystemCls} from './unitsystem.ts';
 import clusterpicker from './clusterpicker.js';
 import pathwaygroup from './pathwaygroup.js';
@@ -28,9 +28,8 @@ AlpineModule.data('settingsForm', settingsform);
 AlpineModule.data('unitswitcher', unitswitcher);
 AlpineModule.data('clusterStructure', () => {
   let viewer: ReturnType<typeof $3Dmol.createViewer> | undefined;
-  let overlay: { groups: number[][][] } | null;
+  let overlay: { groups: Constituent[][] } | null;
   let envelopes: GLShape[][] | undefined;
-  let vdw = false;
   let previousBlock: string | undefined;
   let observer: ResizeObserver;
   return {
@@ -97,17 +96,11 @@ AlpineModule.data('clusterStructure', () => {
           if (this.cluster) viewer.zoom(0.9);
           previousBlock = block;
         }
-        const showVDW = this.cluster && this.overlayMode === 'vdw';
-        if (showVDW !== vdw) {
-          if (showVDW) viewer.addSurface('VDW', { opacity: 0.35 });
-          else viewer.removeAllSurfaces();
-          vdw = showVDW;
-        }
         const showGroups = this.cluster && this.overlayMode === 'constituents';
         if (showGroups && overlay && !envelopes) {
           const atoms = viewer.getModel().selectedAtoms({});
-          envelopes = overlay.groups.map((copies, group) => copies.map(indices =>
-            viewer!.addIsosurface(envelope(atoms, indices), {
+          envelopes = overlay.groups.map((copies, group) => copies.map(copy =>
+            viewer!.addIsosurface(envelope(atoms, copy), {
               color: this.color(group), isoval: 0.5, smoothness: 3,
             })
           ));
