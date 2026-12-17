@@ -308,8 +308,8 @@ def test_molecule_tooltip(page, test_db):
 
     hover_atom(0)
     check("ammonium", "NH₄⁺")
-    hover_atom(4, 14)
-    check("sulfuric acid", "H₂SO₄")
+    hover_atom(4, 14)  # Inside the envelope but outside the stick.
+    expect(tip).to_be_hidden()
     hover_atom(4)
     check("ammonium", "NH₄⁺")
     page.keyboard.press("Escape")
