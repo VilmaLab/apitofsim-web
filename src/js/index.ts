@@ -83,20 +83,14 @@ AlpineModule.data('clusterStructure', () => {
     identifyMolecule(event: MouseEvent) {
       if (event.buttons) return this.hideMolecule();
       const target = event.target as Element;
-      let basis = this.basis;
+      const basis = this.basis;
       let group: number | null | undefined;
       if (target instanceof HTMLCanvasElement && viewer) {
-        // 3Dmol ray casting uses normalized device coordinates. Prefer the
-        // solid molecule when the ray also passes through its envelope.
+        // 3Dmol ray casting uses normalized device coordinates.
         const x = 2 * event.offsetX / target.clientWidth - 1;
         const y = 1 - 2 * event.offsetY / target.clientHeight;
         const atom = viewer.targetedObjects(x, y, {})[0]?.clickable;
         if (atom) group = atomGroups[basis][atom.index];
-        else if (envelopes && this.overlayMode === 'constituents') {
-          const shape = viewer.targetedObjects(x, y, envelopes.flat())[0]?.clickable;
-          basis = 'constituents';
-          if (shape) group = envelopes.findIndex(copies => copies.includes(shape));
-        }
       } else if (target instanceof SVGElement) {
         const atom = target.getAttribute('class')?.match(/\batom-(\d+)\b/);
         if (atom) group = atomGroups[basis][Number(atom[1])];
@@ -137,7 +131,7 @@ AlpineModule.data('clusterStructure', () => {
           envelopes = undefined;
           viewer.removeAllModels();
           viewer.addModel(block, 'sdf', { keepH: true });
-          // Enable intersection geometry for targetedObjects on both sticks and surfaces.
+          // Enable intersection geometry for targetedObjects on the molecular model.
           viewer.setClickable({}, true, () => {});
           viewer.setStyle({}, { stick: {} });
           viewer.setStyle({ bonds: 0 }, { sphere: { scale: 0.3 } });
@@ -150,7 +144,7 @@ AlpineModule.data('clusterStructure', () => {
           const atoms = viewer.getModel().selectedAtoms({});
           envelopes = overlay.groups.map((copies, group) => copies.map(copy =>
             viewer!.addIsosurface(envelope(atoms, copy), {
-              clickable: true, color: this.color(group), isoval: 0.5, smoothness: 3,
+              color: this.color(group), isoval: 0.5, smoothness: 3,
             })
           ));
         }
