@@ -27,49 +27,102 @@ AlpineModule.data('settingsForm', settingsform);
 AlpineModule.data('unitswitcher', unitswitcher);
 AlpineModule.data('clusterStructure', () => {
   let viewer: ReturnType<typeof $3Dmol.createViewer> | undefined;
-  let previousCoordinates: string | undefined;
+  let overlay: { groups: number[][], changes: { index: number }[] } | null;
   let previousBlock: string | undefined;
   let observer: ResizeObserver;
   return {
     blocks: {} as Record<string, Record<string, string>>,
     modes: {} as Record<string, string[]>,
-    basis: 'constituents',
+    representation: 'geometry',
+    showConstituents: true,
+    selectedGroup: null as number | null,
+    hoveredGroup: null as number | null,
+    selectedH: null as number | null,
+    hoveredH: null as number | null,
+    color(group: number) {
+      const palette = ['#7c3aed', '#eb7900', '#0086cb', '#00966f', '#d73977', '#996633', '#475569'];
+      return palette[group % palette.length];
+    },
     fullscreen: false,
     preferredCoordinates: 'cluster',
     diagramPreference: null as string | null,
-    get coordinates() {
-      const blocks = this.blocks[this.basis];
-      return blocks[this.preferredCoordinates] ? this.preferredCoordinates : Object.keys(blocks)[0];
+    get cluster() {
+      return this.mode === '3D' && this.preferredCoordinates === 'cluster' && !!this.blocks.geometry?.cluster;
     },
-    get mode() {
+    get basis(): string {
+      return this.cluster ? 'geometry' : this.representation;
+    },
+    get coordinates() {
+      return this.cluster ? 'cluster' : 'molecule';
+    },
+    get availableModes(): string[] {
+      const modes = this.modes[this.representation];
+      if (this.preferredCoordinates === 'cluster' && this.blocks.geometry?.cluster) {
+        return ['3D', ...modes.filter(mode => mode !== '3D')];
+      }
+      return this.blocks[this.representation].molecule ? modes : modes.filter(mode => mode !== '3D');
+    },
+    get mode(): string {
       const preferred = this.diagramPreference;
-      return preferred && this.modes[this.basis].includes(preferred) ? preferred : this.modes[this.basis][0];
+      return preferred && this.availableModes.includes(preferred) ? preferred : this.availableModes[0];
+    },
+    chooseCoordinates(coord: string) {
+      this.preferredCoordinates = coord;
+      if (coord === 'molecule' && !this.blocks[this.representation].molecule) {
+        this.representation = this.blocks.geometry?.molecule ? 'geometry' : 'constituents';
+      }
     },
     init() {
       this.blocks = JSON.parse(this.$el.dataset.blocks!);
       this.modes = JSON.parse(this.$refs.availableModes.textContent!);
-      if (!this.blocks.constituents) this.basis = 'geometry';
+      overlay = JSON.parse(this.$el.dataset.overlay!);
+      if (!this.blocks.geometry) this.representation = 'constituents';
       const canvas = this.$refs.canvas;
       const draw = () => {
         if (!canvas.clientWidth || !canvas.clientHeight || this.mode !== '3D') return;
-        const coord = this.coordinates;
-        const block = this.blocks[this.basis][coord];
+        const block = this.blocks[this.basis][this.coordinates];
         if (!block) return;
         viewer ??= $3Dmol.createViewer(canvas, { backgroundColor: 'white' });
         viewer.resize();
+        viewer.removeAllShapes();
         if (block !== previousBlock) {
           viewer.removeAllModels();
-          viewer.addModel(block, 'sdf');
+          viewer.addModel(block, 'sdf', { keepH: true });
           viewer.setStyle({}, { stick: {} });
           viewer.setStyle({ bonds: 0 }, { sphere: { scale: 0.3 } });
-          if (coord !== 'cluster' || coord !== previousCoordinates) viewer.zoomTo();
+          viewer.zoomTo();
           previousBlock = block;
-          previousCoordinates = coord;
+        }
+        if (overlay && this.cluster && this.showConstituents) {
+          const atoms = viewer.getModel().selectedAtoms({});
+          const active = this.hoveredGroup ?? this.selectedGroup;
+          const changed = new Set(overlay.changes.map(h => h.index));
+          for (const [group, indices] of overlay.groups.entries()) {
+            if (active !== null && active !== group) continue;
+            const color = this.color(group);
+            const halo = viewer.addShape({ color, opacity: active === null ? 0.32 : 0.5 });
+            for (const index of indices) {
+              const atom = atoms[index];
+              const center = { x: atom.x!, y: atom.y!, z: atom.z! };
+              if (changed.has(index)) {
+                viewer.addSphere({
+                  center, color, radius: this.selectedH === index ? 0.72 : 0.57, opacity: 0.65,
+                  clickable: true, callback: () => { this.selectedH = this.selectedH === index ? null : index; },
+                  hoverable: true, hover_callback: () => { this.hoveredH = index; },
+                  unhover_callback: () => { this.hoveredH = null; },
+                });
+              } else {
+                halo.addSphere({ center, radius: atom.elem === 'H' ? 0.41 : 0.58 });
+              }
+            }
+          }
         }
         viewer.render();
       };
-      this.$watch('basis', () => this.$nextTick(draw));
-      this.$watch('preferredCoordinates', () => this.$nextTick(draw));
+      this.$watch('[basis, mode, coordinates, showConstituents, selectedGroup, hoveredGroup, selectedH]', () => {
+        this.hoveredH = null;
+        this.$nextTick(draw);
+      });
       observer = new ResizeObserver(draw);
       observer.observe(canvas);
     },
