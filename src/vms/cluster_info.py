@@ -84,6 +84,33 @@ def constituent_overlay(declared, geometry):
     )
 
 
+def atom_groups(mol, parts):
+    """Match repeated fragments to their pill even when atom order differs."""
+    by_smiles = {
+        Chem.MolToSmiles(Chem.MolFromSmiles(part["smiles"])): i
+        for i, part in enumerate(parts)
+    }
+    groups = [None] * mol.GetNumAtoms()
+    ids = []
+    fragments = Chem.GetMolFrags(mol, asMols=True, fragsMolAtomMapping=ids)
+    for fragment, indices in zip(fragments, ids, strict=True):
+        group = by_smiles.get(Chem.MolToSmiles(Chem.RemoveHs(fragment)))
+        for index in indices:
+            groups[index] = group
+    return groups
+
+
+def diagram_svg(mol, *, acs=False):
+    drawer = Draw.MolDraw2DSVG(-1, -1) if acs else Draw.MolDraw2DSVG(400, 400)
+    if acs:
+        Draw.DrawMoleculeACS1996(drawer, mol)
+    else:
+        drawer.DrawMolecule(mol)
+    drawer.TagAtoms(mol, 0.3)  # Transparent hit targets for atoms and bonds.
+    drawer.FinishDrawing()
+    return drawer.GetDrawingText()
+
+
 def detail_structures(db, cluster_id):
     views = {}
     blocks = {}
@@ -93,9 +120,9 @@ def detail_structures(db, cluster_id):
         drawing = Chem.MolFromMolBlock(graph["graph"], removeHs=False)
         smiles = Chem.MolToSmiles(Chem.RemoveHs(drawing))
         rdDepictor.Compute2DCoords(drawing)
-        pictures = {"2D": Draw.MolToSVG(drawing, size=(400, 400))}
+        pictures = {"2D": diagram_svg(drawing)}
         if drawing.GetNumBonds():
-            pictures["ACS"] = Draw.MolToACS1996SVG(drawing)
+            pictures["ACS"] = diagram_svg(drawing, acs=True)
         coords = {}
         overlay = None
         if basis == "geometry" and graph["atom_map"] is not None:
@@ -113,6 +140,7 @@ def detail_structures(db, cluster_id):
         blocks[basis] = coords
         views[basis] = dict(
             molecules=cluster_display(None, graph["constituents"]),
+            atom_groups=atom_groups(drawing, graph["constituents"]),
             smiles=smiles,
             pictures=pictures,
             overlay=overlay,

@@ -30,6 +30,8 @@ AlpineModule.data('clusterStructure', () => {
   let viewer: ReturnType<typeof $3Dmol.createViewer> | undefined;
   let overlay: { groups: Constituent[][] } | null;
   let envelopes: GLShape[][] | undefined;
+  const atomGroups: Record<string, (number | null)[]> = {};
+  let currentTip: HTMLElement | undefined;
   let previousBlock: string | undefined;
   let observer: ResizeObserver;
   return {
@@ -72,14 +74,59 @@ AlpineModule.data('clusterStructure', () => {
         this.representation = this.blocks.geometry?.molecule ? 'geometry' : 'constituents';
       }
     },
+    hideMolecule() {
+      if (!currentTip) return;
+      currentTip.hidden = true;
+      currentTip = undefined;
+      this.$refs.moleculeTip.hidden = true;
+    },
+    identifyMolecule(event: MouseEvent) {
+      if (event.buttons) return this.hideMolecule();
+      const target = event.target as Element;
+      let basis = this.basis;
+      let group: number | null | undefined;
+      if (target instanceof HTMLCanvasElement && viewer) {
+        // 3Dmol ray casting uses normalized device coordinates. Prefer the
+        // solid molecule when the ray also passes through its envelope.
+        const x = 2 * event.offsetX / target.clientWidth - 1;
+        const y = 1 - 2 * event.offsetY / target.clientHeight;
+        const atom = viewer.targetedObjects(x, y, {})[0]?.clickable;
+        if (atom) group = atomGroups[basis][atom.index];
+        else if (envelopes && this.overlayMode === 'constituents') {
+          const shape = viewer.targetedObjects(x, y, envelopes.flat())[0]?.clickable;
+          basis = 'constituents';
+          if (shape) group = envelopes.findIndex(copies => copies.includes(shape));
+        }
+      } else if (target instanceof SVGElement) {
+        const atom = target.getAttribute('class')?.match(/\batom-(\d+)\b/);
+        if (atom) group = atomGroups[basis][Number(atom[1])];
+      }
+      if (group == null) return this.hideMolecule();
+      const tip = this.$refs.moleculeTip;
+      const item = tip.querySelector<HTMLElement>(`[data-basis="${basis}"]`)!.children[group] as HTMLElement;
+      if (currentTip !== item) {
+        if (currentTip) currentTip.hidden = true;
+        currentTip = item;
+        item.hidden = tip.hidden = false;
+      }
+      const rect = this.$refs.diagram.getBoundingClientRect();
+      const left = event.clientX - rect.left + 12;
+      const top = event.clientY - rect.top - tip.offsetHeight - 12;
+      tip.style.left = Math.min(left, rect.width - tip.offsetWidth - 5) + 'px';
+      tip.style.top = (top < 0 ? event.clientY - rect.top + 12 : top) + 'px';
+    },
     init() {
       this.blocks = JSON.parse(this.$el.dataset.blocks!);
       this.modes = JSON.parse(this.$refs.availableModes.textContent!);
       overlay = JSON.parse(this.$el.dataset.overlay!);
+      for (const list of this.$refs.moleculeTip.querySelectorAll<HTMLElement>('[data-basis]')) {
+        atomGroups[list.dataset.basis!] = JSON.parse(list.dataset.groups!);
+      }
       if (!overlay) this.overlayMode = 'none';
       if (!this.blocks.geometry) this.representation = 'constituents';
       const canvas = this.$refs.canvas;
       const draw = () => {
+        this.hideMolecule();
         if (!canvas.clientWidth || !canvas.clientHeight || this.mode !== '3D') return;
         const block = this.blocks[this.basis][this.coordinates];
         if (!block) return;
@@ -90,6 +137,8 @@ AlpineModule.data('clusterStructure', () => {
           envelopes = undefined;
           viewer.removeAllModels();
           viewer.addModel(block, 'sdf', { keepH: true });
+          // Enable intersection geometry for targetedObjects on both sticks and surfaces.
+          viewer.setClickable({}, true, () => {});
           viewer.setStyle({}, { stick: {} });
           viewer.setStyle({ bonds: 0 }, { sphere: { scale: 0.3 } });
           viewer.zoomTo();
@@ -101,7 +150,7 @@ AlpineModule.data('clusterStructure', () => {
           const atoms = viewer.getModel().selectedAtoms({});
           envelopes = overlay.groups.map((copies, group) => copies.map(copy =>
             viewer!.addIsosurface(envelope(atoms, copy), {
-              color: this.color(group), isoval: 0.5, smoothness: 3,
+              clickable: true, color: this.color(group), isoval: 0.5, smoothness: 3,
             })
           ));
         }

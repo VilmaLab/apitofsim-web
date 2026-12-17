@@ -282,3 +282,63 @@ def test_unmapped_constituents(test_db, monkeypatch):
         del graphs["geometry"]
         _, blocks = detail_structures(db, cluster_id)
         assert set(blocks["constituents"]) == {"molecule"}
+
+
+def test_molecule_tooltip(page, test_db):
+    open_structure(page, test_db, "1A_2SA_negative")
+    tip = page.get_by_role("tooltip")
+    canvas = page.locator("canvas")
+
+    def check(name, formula):
+        expect(tip).to_be_visible()
+        expect(tip).to_contain_text(name)
+        pill = tip.locator("molecule-pill:visible")
+        expect(pill).to_contain_text(formula)
+        expect(pill).to_have_attribute("count", "1")
+
+    def hover_atom(index, dx=0):
+        pos = canvas.evaluate(
+            """(c,i) => {
+            const v = c._3dmol_viewer;
+            return v.modelToScreen(v.getModel().selectedAtoms({})[i]);
+        }""",
+            index,
+        )
+        page.mouse.move(pos["x"] + dx, pos["y"])
+
+    hover_atom(0)
+    check("ammonium", "NH₄⁺")
+    hover_atom(4, 14)
+    check("sulfuric acid", "H₂SO₄")
+    hover_atom(4)
+    check("ammonium", "NH₄⁺")
+    page.keyboard.press("Escape")
+    expect(tip).to_be_hidden()
+    hover_atom(5)
+    check("bisulfate", "HSO₄⁻")
+    page.mouse.move(0, 0)
+    expect(tip).to_be_hidden()
+    page.get_by_role("button", name="2D", exact=True).click()
+
+    def picture(basis, mode):
+        return page.locator(f'[data-picture="{basis}-{mode}"]')
+
+    picture("geometry", "2D").locator(".atom-selector.atom-0").hover()
+    check("ammonium", "NH₄⁺")
+    page.get_by_role("button", name="Constituents", exact=True).click()
+    picture("constituents", "2D").locator(".atom-selector.atom-0").hover()
+    check("bisulfate", "HSO₄⁻")
+    page.get_by_role("button", name="ACS", exact=True).click()
+    picture("constituents", "ACS").locator(".bond-selector.bond-0").hover(timeout=4000)
+    check("bisulfate", "HSO₄⁻")
+    page.get_by_role("button", name="3D", exact=True).click()
+    page.get_by_role("button", name="Molecule coordinates").click()
+    expect(
+        page.get_by_role("button", name="Constituents", exact=True)
+    ).to_have_attribute("aria-pressed", "true")
+    page.wait_for_function(
+        "() => document.querySelector('canvas')._3dmol_viewer.getModel().selectedAtoms({})[0].elem === 'O'",
+        timeout=4000,
+    )
+    hover_atom(0)
+    check("bisulfate", "HSO₄⁻")
