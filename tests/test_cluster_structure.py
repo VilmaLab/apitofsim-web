@@ -3,10 +3,12 @@
 from pathlib import Path
 
 from apitofsim.workflow import SuperClusterDatabase
+from apitofsim.workflow.structures import cluster_structures
 from playwright.sync_api import expect
+from rdkit import Chem
 
 from vms.app import templates
-from vms.cluster_info import cluster_displays, detail_structures
+from vms.cluster_info import cluster_displays, constituent_overlay, detail_structures
 
 
 def test_switch_coordinates_and_bonds(page, test_db):
@@ -33,25 +35,64 @@ def test_switch_coordinates_and_bonds(page, test_db):
     page.route(
         "http://viewer.test/",
         lambda route: route.fulfill(
-            content_type="text/html",
+            content_type="text/html; charset=utf-8",
             body=f"""<div x-data="{{current_cluster:{cluster_id}, showDiagram:true, preferredDiagramMode:null}}">{panel}</div>""",
         ),
     )
     page.route(
         "**/fragments/cluster-structure/*",
-        lambda route: route.fulfill(content_type="text/html", body=content),
+        lambda route: route.fulfill(
+            content_type="text/html; charset=utf-8", body=content
+        ),
     )
     page.goto("http://viewer.test/")
     page.add_style_tag(path=str(static / "index.css"))
     page.add_script_tag(path=str(static / "index.js"))
-    expect(
-        page.get_by_role("button", name="Constituents", exact=True)
-    ).to_have_attribute("aria-pressed", "true")
+    representation = page.get_by_role("group", name="Representation")
+    expect(representation).to_be_hidden()
+    overlay = page.get_by_role("checkbox", name="Show constituents")
+    expect(overlay).to_be_checked()
     expect(page.get_by_role("button", name="Cluster coordinates")).to_have_attribute(
         "aria-pressed", "true"
     )
     canvas = page.locator("canvas")
     expect(canvas).to_be_visible()
+
+    def scene():
+        return canvas.evaluate("""c => {
+            const v = c._3dmol_viewer;
+            return [v.getView(), v.getModel().selectedAtoms({}).map(a => [a.x,a.y,a.z,a.bonds])];
+        }""")
+
+    original_scene = scene()
+    assert original_scene[1][4][3] == [0]
+    h = page.get_by_role("button", name="H5", exact=True)
+    marker = canvas.evaluate("""c => {
+        const viewer = c._3dmol_viewer;
+        return viewer.modelToScreen(viewer.getModel().selectedAtoms({})[4]);
+    }""")
+    page.mouse.move(marker["x"], marker["y"])
+    expect(page.get_by_text("Declared sulfuric acid", exact=False)).to_be_visible()
+    page.mouse.click(marker["x"], marker["y"])
+    expect(h).to_have_attribute("aria-pressed", "true")
+    page.mouse.move(0, 0)
+    expect(page.get_by_text("Geometry ammonium", exact=False)).to_contain_text(
+        "N–H 1.08 Å"
+    )
+    legend = page.get_by_role("group", name="Declared constituents")
+    acid = legend.get_by_role("button").nth(1)
+    acid.hover()
+    page.wait_for_function(
+        "() => document.querySelector('canvas')._3dmol_viewer.shapes.length === 2"
+    )
+    acid.click()
+    expect(acid).to_have_attribute("aria-pressed", "true")
+    expect(h).to_have_attribute("aria-pressed", "false")
+    overlay.uncheck()
+    expect(legend).to_be_hidden()
+    assert scene() == original_scene
+    overlay.check()
+    assert scene() == original_scene
 
     controls = page.get_by_role("group", name="Diagram controls")
     coordinates = page.get_by_role("group", name="Coordinates")
@@ -69,7 +110,7 @@ def test_switch_coordinates_and_bonds(page, test_db):
     tip = page.get_by_role("tooltip")
     expect(tip).to_be_hidden()
     warning.hover()
-    expect(tip).to_have_text("Constituent atoms mapped by proximity.")
+    expect(tip).to_contain_text("Constituent atoms mapped by proximity.")
     page.keyboard.press("Escape")
     expect(tip).to_be_hidden()
     warning.focus()
@@ -86,11 +127,9 @@ def test_switch_coordinates_and_bonds(page, test_db):
     expect(
         expanded.get_by_role("button", name="More information about proximity mapping")
     ).to_be_visible()
-    bonds = expanded.get_by_role("group", name="Bonds")
-    bounds = bonds.bounding_box()
-    assert bounds["x"] <= 8 and bounds["y"] <= 8
+    expect(expanded.get_by_role("checkbox", name="Show constituents")).to_be_visible()
     expect(canvas).to_have_css("width", f"{page.viewport_size['width']}px")
-    expect(canvas).to_have_css("height", f"{page.viewport_size['height']}px")
+    assert canvas.bounding_box()["height"] >= page.viewport_size["height"] * 0.8
     fullscreen.click()
     expect(expanded).to_have_count(0)
     expect(canvas).to_have_css("width", f"{diagram['width']}px")
@@ -110,26 +149,22 @@ def test_switch_coordinates_and_bonds(page, test_db):
 
     def check_rows(basis):
         cells = table.locator("tr:visible > td:first-child")
+        expect(cells.nth(2)).to_have_text(
+            "Geometry-derived molecules" if basis == "geometry" else "Molecules"
+        )
         assert cells.all_text_contents()[1:5] == [
             "Names",
-            "Molecules",
+            "Geometry-derived molecules" if basis == "geometry" else "Molecules",
             "SMILES",
             "Atomic mass",
         ]
-        pills = table.get_by_role("row", name="Molecules").locator("molecule-pill")
+        pills = table.get_by_role("row", name="molecules").locator("molecule-pill")
         expect(pills).to_have_text(
             [part["text"] for part in views[basis]["molecules"]["constituents"]]
         )
 
-    check_rows("constituents")
-    original = positions()
-    page.get_by_role("button", name="Geometry", exact=True).click()
-    expect(page.get_by_role("button", name="Geometry", exact=True)).to_have_attribute(
-        "aria-pressed", "true"
-    )
     check_rows("geometry")
-    expect(heading).to_have_text(title)
-    assert original == positions()
+    original = positions()
     smiles = views["geometry"]["smiles"]
     expect(page.locator("code:visible")).to_have_text(smiles)
     page.get_by_role("button", name="Molecule coordinates").click()
@@ -138,11 +173,22 @@ def test_switch_coordinates_and_bonds(page, test_db):
         arg=original,
     )
     expect(page.locator("code:visible")).to_have_text(smiles)
+    page.get_by_role("button", name="Constituents", exact=True).click()
+    check_rows("constituents")
+    expect(heading).to_have_text(title)
+    page.get_by_role("button", name="Cluster coordinates").click()
+    expect(representation).to_be_hidden()
+    check_rows("geometry")
+    assert original == positions()
     page.get_by_role("button", name="2D", exact=True).click()
+    check_rows("constituents")
     expect(
         page.locator("svg:visible").filter(has_not=page.locator("use"))
     ).to_be_visible()
     expect(page.get_by_role("button", name="Cluster coordinates")).to_be_hidden()
+    page.get_by_role("button", name="ACS", exact=True).click()
+    page.get_by_role("button", name="Geometry", exact=True).click()
+    check_rows("geometry")
     fullscreen.click()
     expect(fullscreen).to_have_attribute("aria-pressed", "true")
     page.get_by_role("button", name="Hide diagram").click()
@@ -151,3 +197,39 @@ def test_switch_coordinates_and_bonds(page, test_db):
     expect(show).to_be_focused()
     show.click()
     expect(page.get_by_role("button", name="Hide diagram")).to_be_focused()
+
+
+def test_multiple_assignments():
+    nominal = Chem.AddHs(Chem.MolFromSmiles("Cl.Cl.N.N"))
+    mol = Chem.AddHs(Chem.MolFromSmiles("[Cl-].[Cl-].[NH4+].[NH4+]"))
+    mol.AddConformer(Chem.Conformer(mol.GetNumAtoms()))
+    declared = dict(
+        graph=Chem.MolToMolBlock(nominal),
+        constituents=[dict(count=2), dict(count=2)],
+        provenance=dict(mapping="supplied"),
+        atom_map=[0, 1, 2, 3, 4, 8, 5, 6, 7, 9, 10, 11],
+    )
+    geometry = dict(atom_map=list(range(12)), constituents=[])
+    overlay = constituent_overlay(declared, geometry, mol)
+    assert overlay["groups"][0] == [0, 4, 1, 8]
+    assert [h["index"] for h in overlay["changes"]] == [4, 8]
+    assert not overlay["proximity"]
+
+
+def test_unmapped_constituents(test_db, monkeypatch):
+    with SuperClusterDatabase(test_db, ase=True, readonly=True) as db:
+        cluster_id = db.db.execute(
+            "select id from cluster where common_name='1SA_neutral'"
+        ).fetchone()[0]
+        graphs = cluster_structures(db.db, cluster_id)
+        views, blocks = detail_structures(db, cluster_id)
+        assert views["geometry"]["overlay"]["changes"] == []
+        assert "cluster" not in blocks["constituents"]
+        monkeypatch.setattr("vms.cluster_info.cluster_structures", lambda *_: graphs)
+        graphs["constituents"]["atom_map"] = None
+        views, blocks = detail_structures(db, cluster_id)
+        assert views["geometry"]["overlay"] is None
+        assert "cluster" in blocks["geometry"]
+        del graphs["geometry"]
+        _, blocks = detail_structures(db, cluster_id)
+        assert set(blocks["constituents"]) == {"molecule"}

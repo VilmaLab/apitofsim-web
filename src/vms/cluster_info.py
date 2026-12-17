@@ -57,10 +57,73 @@ def cluster_displays(connection, ids=None, *, separate_sources=False):
     return displays
 
 
+def constituent_overlay(declared, geometry, mol):
+    """Express catalogue fragments and H assignments in geometry SDF atom order."""
+    nominal = Chem.MolFromMolBlock(declared["graph"], removeHs=False)
+    by_ase = {j: i for i, j in enumerate(geometry["atom_map"])}
+    indices = [by_ase[j] for j in declared["atom_map"]]
+    groups = []
+    # The importer concatenates the catalogue SMILES in composition order.
+    fragments = iter(Chem.GetMolFrags(nominal))
+    for part in declared["constituents"]:
+        groups.append(
+            [indices[i] for _ in range(part["count"]) for i in next(fragments)]
+        )
+
+    def parent(atom):
+        if atom.GetAtomicNum() == 1 and atom.GetDegree() == 1:
+            return atom.GetNeighbors()[0].GetIdx()
+
+    names = {
+        part["smiles"]: part["common_name"]
+        or formula_text(part["formula"], part["charge"])
+        for part in geometry["constituents"]
+    }
+    molecules = {}
+    atom_ids = []
+    frags = Chem.GetMolFrags(mol, asMols=True, fragsMolAtomMapping=atom_ids)
+    for frag, ids in zip(frags, atom_ids, strict=True):
+        smiles = Chem.MolToSmiles(Chem.RemoveHs(frag))
+        molecules.update(dict.fromkeys(ids, names.get(smiles, smiles)))
+    changes = []
+    conf = mol.GetConformer()
+
+    def distance(h, i, separator):
+        length = conf.GetAtomPosition(h).Distance(conf.GetAtomPosition(i))
+        return f"{mol.GetAtomWithIdx(i).GetSymbol()}{separator}H {length:.2f} Å"
+
+    for atom in nominal.GetAtoms():
+        old = parent(atom)
+        if old is None:
+            continue
+        h = indices[atom.GetIdx()]
+        old = indices[old]
+        new = parent(mol.GetAtomWithIdx(h))
+        if new is None or old == new:
+            continue
+
+        changes.append(
+            dict(
+                index=h,
+                group=next(i for i, group in enumerate(groups) if h in group),
+                nominal=distance(h, old, "···"),
+                geometry=distance(h, new, "–"),
+                molecule=molecules[h],
+            )
+        )
+    return dict(
+        groups=groups,
+        changes=changes,
+        proximity=declared["provenance"]["mapping"] == "proximity",
+    )
+
+
 def detail_structures(db, cluster_id):
     views = {}
     blocks = {}
-    for basis, graph in cluster_structures(db.db, cluster_id).items():
+    graphs = cluster_structures(db.db, cluster_id)
+    declared = graphs.get("constituents")
+    for basis, graph in graphs.items():
         drawing = Chem.MolFromMolBlock(graph["graph"], removeHs=False)
         smiles = Chem.MolToSmiles(Chem.RemoveHs(drawing))
         rdDepictor.Compute2DCoords(drawing)
@@ -68,11 +131,13 @@ def detail_structures(db, cluster_id):
         if drawing.GetNumBonds():
             pictures["ACS"] = Draw.MolToACS1996SVG(drawing)
         coords = {}
-        if graph["atom_map"] is not None:
+        overlay = None
+        if basis == "geometry" and graph["atom_map"] is not None:
             atoms = db.ase_db.get(graph["ase_id"]).toatoms()
-            coords["cluster"] = Chem.MolToMolBlock(
-                structure_molecule(graph, "cluster", atoms)
-            )
+            mol = structure_molecule(graph, "cluster", atoms)
+            coords["cluster"] = Chem.MolToMolBlock(mol)
+            if declared and declared["atom_map"] is not None:
+                overlay = constituent_overlay(declared, graph, mol)
         try:
             coords["molecule"] = Chem.MolToMolBlock(
                 structure_molecule(graph, "molecule")
@@ -84,6 +149,6 @@ def detail_structures(db, cluster_id):
             molecules=cluster_display(None, graph["constituents"]),
             smiles=smiles,
             pictures=pictures,
-            mapped=graph["provenance"]["mapping"] == "proximity",
+            overlay=overlay,
         )
     return views, blocks
