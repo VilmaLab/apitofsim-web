@@ -11,11 +11,11 @@ from vms.app import templates
 from vms.cluster_info import cluster_displays, constituent_overlay, detail_structures
 
 
-def test_switch_coordinates_and_bonds(page, test_db):
+def open_structure(page, test_db, name):
     with SuperClusterDatabase(test_db, ase=True, readonly=True) as db:
-        cluster_id = db.db.execute("select cluster_id from pathway limit 1").fetchone()[
-            0
-        ]
+        cluster_id = db.db.execute(
+            "select id from cluster where common_name=?", [name]
+        ).fetchone()[0]
         declared = cluster_displays(db.db, [cluster_id])[cluster_id]
         views, blocks = detail_structures(db, cluster_id)
     modes = {basis: ["3D", *view["pictures"]] for basis, view in views.items()}
@@ -48,6 +48,27 @@ def test_switch_coordinates_and_bonds(page, test_db):
     page.goto("http://viewer.test/")
     page.add_style_tag(path=str(static / "index.css"))
     page.add_script_tag(path=str(static / "index.js"))
+    expect(page.locator("canvas")).to_be_visible()
+    return declared, views
+
+
+def test_equivalent_representations(page, test_db):
+    _, views = open_structure(page, test_db, "1A_1SA_negative")
+    assert views["geometry"]["smiles"] == views["constituents"]["smiles"]
+    page.get_by_role("button", name="Molecule coordinates").click()
+    expect(page.get_by_role("group", name="Representation")).to_be_hidden()
+    page.get_by_role("button", name="2D", exact=True).click()
+    expect(page.get_by_role("group", name="Representation")).to_be_hidden()
+    assert page.locator("tr:visible > td:first-child").all_text_contents()[1:4] == [
+        "Molecules",
+        "SMILES",
+        "Atomic mass",
+    ]
+    expect(page.locator("code")).to_have_text(views["geometry"]["smiles"])
+
+
+def test_switch_coordinates_and_bonds(page, test_db):
+    declared, views = open_structure(page, test_db, "1A_2SA_negative")
     representation = page.get_by_role("group", name="Representation")
     expect(representation).to_be_hidden()
     overlay = page.get_by_role("checkbox", name="Show constituents")
@@ -56,7 +77,6 @@ def test_switch_coordinates_and_bonds(page, test_db):
         "aria-pressed", "true"
     )
     canvas = page.locator("canvas")
-    expect(canvas).to_be_visible()
 
     def scene():
         return canvas.evaluate("""c => {
@@ -147,52 +167,60 @@ def test_switch_coordinates_and_bonds(page, test_db):
     assert declared["name"] not in title
     table = page.get_by_role("table")
 
-    def check_rows(basis):
+    def check_rows():
         cells = table.locator("tr:visible > td:first-child")
-        expect(cells.nth(2)).to_have_text(
-            "Geometry-derived molecules" if basis == "geometry" else "Molecules"
-        )
-        assert cells.all_text_contents()[1:5] == [
-            "Names",
-            "Geometry-derived molecules" if basis == "geometry" else "Molecules",
-            "SMILES",
+        assert cells.all_text_contents()[1:6] == [
+            "Molecules (geometry)",
+            "Molecules (constituents)",
+            "SMILES (geometry)",
+            "SMILES (constituents)",
             "Atomic mass",
         ]
-        pills = table.get_by_role("row", name="molecules").locator("molecule-pill")
-        expect(pills).to_have_text(
-            [part["text"] for part in views[basis]["molecules"]["constituents"]]
-        )
+        for basis in ("geometry", "constituents"):
+            row = table.get_by_role("row", name=f"Molecules ({basis})")
+            expect(row.locator("molecule-pill")).to_have_text(
+                [part["text"] for part in views[basis]["molecules"]["constituents"]]
+            )
+            row = table.get_by_role("row", name=f"SMILES ({basis})")
+            expect(row.locator("code")).to_have_text(views[basis]["smiles"])
 
-    check_rows("geometry")
+    check_rows()
     original = positions()
-    smiles = views["geometry"]["smiles"]
-    expect(page.locator("code:visible")).to_have_text(smiles)
     page.get_by_role("button", name="Molecule coordinates").click()
     page.wait_for_function(
         "(old)=>JSON.stringify(document.querySelector('canvas')._3dmol_viewer.getModel().selectedAtoms({}).map(a=>[a.elem,a.x,a.y,a.z]).sort())!==JSON.stringify(old)",
         arg=original,
     )
-    expect(page.locator("code:visible")).to_have_text(smiles)
+    upper = representation.bounding_box()
+    lower = coordinates.bounding_box()
+    assert upper["x"] == lower["x"]
+    assert 0 < lower["y"] - upper["y"] - upper["height"] <= 8
     page.get_by_role("button", name="Constituents", exact=True).click()
-    check_rows("constituents")
+    check_rows()
     expect(heading).to_have_text(title)
     page.get_by_role("button", name="Cluster coordinates").click()
     expect(representation).to_be_hidden()
-    check_rows("geometry")
+    check_rows()
     assert original == positions()
     page.get_by_role("button", name="2D", exact=True).click()
-    check_rows("constituents")
+    check_rows()
     expect(
         page.locator("svg:visible").filter(has_not=page.locator("use"))
     ).to_be_visible()
-    expect(page.get_by_role("button", name="Cluster coordinates")).to_be_hidden()
+    expect(coordinates).to_be_hidden()
+    expect(representation.get_by_role("button", name="Constituents")).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    assert representation.bounding_box()["y"] == lower["y"]
     page.get_by_role("button", name="ACS", exact=True).click()
     page.get_by_role("button", name="Geometry", exact=True).click()
-    check_rows("geometry")
+    check_rows()
     fullscreen.click()
     expect(fullscreen).to_have_attribute("aria-pressed", "true")
     page.get_by_role("button", name="Hide diagram").click()
     expect(expanded).to_have_count(0)
+    expect(representation).to_be_hidden()
+    check_rows()
     show = page.get_by_role("button", name="Show diagram")
     expect(show).to_be_focused()
     show.click()
