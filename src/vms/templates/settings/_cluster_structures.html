@@ -51,8 +51,8 @@
                         </div>
                         {% endif %}
                         <div class="{{ group }} max-w-full" role="group" aria-label="Overlay" x-show="cluster">
-                            <span class="self-center px-1.5 font-normal @max-[380px]:hidden">Overlay:</span>
-                            {% for value, label in [('none', 'None'), ('constituents', 'Constituents'), ('vdw', 'van der Waals')] %}
+                            <span class="self-center px-1.5 font-normal @max-[310px]:hidden">Overlay:</span>
+                            {% for value, label in [('none', 'None'), ('constituents', 'Constituents')] %}
                             <button type="button" class="{{ toggle }} border-l px-1.5! @max-[340px]:px-1!"
                                     @click="overlayMode = '{{ value }}'; selectedGroup = hoveredGroup = null"
                                     :aria-pressed="overlayMode === '{{ value }}'"

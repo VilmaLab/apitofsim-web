@@ -57,30 +57,27 @@ def cluster_displays(connection, ids=None, *, separate_sources=False):
     return displays
 
 
-def constituent_overlay(declared, geometry, mol):
+def constituent_overlay(declared, geometry):
     """Express individual catalogue fragments in geometry SDF atom order."""
     nominal = Chem.MolFromMolBlock(declared["graph"], removeHs=False)
     by_ase = {j: i for i, j in enumerate(geometry["atom_map"])}
     indices = [by_ase[j] for j in declared["atom_map"]]
-    # Keep copies separate, even when they share a legend entry.
-    fragments = iter(Chem.GetMolFrags(nominal))
-    groups = [[] for _ in declared["constituents"]]
-    membership = {}
-    for group, part in enumerate(declared["constituents"]):
-        for copy in range(part["count"]):
-            for i in next(fragments):
-                membership[indices[i]] = (group, copy)
-
-    # A reassigned H stays in its declared colour, with no bridge to its
-    # nominal parent or to the molecule that now binds it.
-    within = Chem.RWMol(mol)
-    for bond in mol.GetBonds():
-        a, b = bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()
-        if membership[a] != membership[b]:
-            within.RemoveBond(a, b)
-    for fragment in Chem.GetMolFrags(within):
-        group, _ = membership[fragment[0]]
-        groups[group].append(list(fragment))
+    # Use catalogue bonds even when a mapped H lies on another geometry fragment.
+    atom_ids = []
+    fragments = Chem.GetMolFrags(nominal, asMols=True, fragsMolAtomMapping=atom_ids)
+    copies = (
+        dict(
+            indices=[indices[i] for i in ids],
+            bonds=[
+                (b.GetBeginAtomIdx(), b.GetEndAtomIdx()) for b in fragment.GetBonds()
+            ],
+        )
+        for fragment, ids in zip(fragments, atom_ids, strict=True)
+    )
+    groups = [
+        [next(copies) for _ in range(part["count"])]
+        for part in declared["constituents"]
+    ]
     return dict(
         groups=groups,
         proximity=declared["provenance"]["mapping"] == "proximity",
@@ -106,7 +103,7 @@ def detail_structures(db, cluster_id):
             mol = structure_molecule(graph, "cluster", atoms)
             coords["cluster"] = Chem.MolToMolBlock(mol)
             if declared and declared["atom_map"] is not None:
-                overlay = constituent_overlay(declared, graph, mol)
+                overlay = constituent_overlay(declared, graph)
         try:
             coords["molecule"] = Chem.MolToMolBlock(
                 structure_molecule(graph, "molecule")
