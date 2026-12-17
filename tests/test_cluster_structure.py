@@ -1,5 +1,6 @@
 """Exercise the actual dashboard component and the stored graph read path."""
 
+from importlib.resources import files
 from pathlib import Path
 
 from apitofsim.workflow import SuperClusterDatabase
@@ -47,6 +48,9 @@ def open_structure(page, test_db, name):
     )
     page.goto("http://viewer.test/")
     page.add_style_tag(path=str(static / "index.css"))
+    page.add_script_tag(
+        path=str(files("apitofresview") / "static/components/molecule-pill.js")
+    )
     page.add_script_tag(path=str(static / "index.js"))
     expect(page.locator("canvas")).to_be_visible()
     return declared, views
@@ -71,8 +75,9 @@ def test_switch_coordinates_and_bonds(page, test_db):
     declared, views = open_structure(page, test_db, "1A_2SA_negative")
     representation = page.get_by_role("group", name="Representation")
     expect(representation).to_be_hidden()
-    overlay = page.get_by_role("checkbox", name="Show constituents")
-    expect(overlay).to_be_checked()
+    overlay = page.get_by_role("group", name="Overlay")
+    constituents = overlay.get_by_role("button", name="Constituents")
+    expect(constituents).to_have_attribute("aria-pressed", "true")
     expect(page.get_by_role("button", name="Cluster coordinates")).to_have_attribute(
         "aria-pressed", "true"
     )
@@ -86,32 +91,43 @@ def test_switch_coordinates_and_bonds(page, test_db):
 
     original_scene = scene()
     assert original_scene[1][4][3] == [0]
-    h = page.get_by_role("button", name="H5", exact=True)
-    marker = canvas.evaluate("""c => {
-        const viewer = c._3dmol_viewer;
-        return viewer.modelToScreen(viewer.getModel().selectedAtoms({})[4]);
-    }""")
-    page.mouse.move(marker["x"], marker["y"])
-    expect(page.get_by_text("Declared sulfuric acid", exact=False)).to_be_visible()
-    page.mouse.click(marker["x"], marker["y"])
-    expect(h).to_have_attribute("aria-pressed", "true")
-    page.mouse.move(0, 0)
-    expect(page.get_by_text("Geometry ammonium", exact=False)).to_contain_text(
-        "N–H 1.08 Å"
-    )
     legend = page.get_by_role("group", name="Declared constituents")
+
+    def visible_shapes(count):
+        page.wait_for_function(
+            "n => document.querySelector('canvas')._3dmol_viewer.shapes.filter(s => !s.hidden).length === n",
+            arg=count,
+            timeout=5000,
+        )
+
+    visible_shapes(4)
+
+    viewport = page.viewport_size
+    page.set_viewport_size({"width": 320, "height": 680})
+    box = overlay.bounding_box()
+    key = legend.bounding_box()
+    assert box["x"] + box["width"] <= key["x"]
+    assert key["x"] + key["width"] <= 320
+    page.set_viewport_size(viewport)
     acid = legend.get_by_role("button").nth(1)
     acid.hover()
-    page.wait_for_function(
-        "() => document.querySelector('canvas')._3dmol_viewer.shapes.length === 2"
-    )
+    visible_shapes(2)
     acid.click()
     expect(acid).to_have_attribute("aria-pressed", "true")
-    expect(h).to_have_attribute("aria-pressed", "false")
-    overlay.uncheck()
+    overlay.get_by_role("button", name="None").click()
     expect(legend).to_be_hidden()
+    visible_shapes(0)
     assert scene() == original_scene
-    overlay.check()
+    overlay.get_by_role("button", name="van der Waals").click()
+    expect(legend).to_be_hidden()
+    page.wait_for_function(
+        "() => Object.values(document.querySelector('canvas')._3dmol_viewer.surfaces).some(s => s[0].done)",
+        timeout=5000,
+    )
+    visible_shapes(0)
+    constituents.click()
+    visible_shapes(4)
+    assert canvas.evaluate("c => Object.keys(c._3dmol_viewer.surfaces).length") == 0
     assert scene() == original_scene
 
     controls = page.get_by_role("group", name="Diagram controls")
@@ -119,6 +135,9 @@ def test_switch_coordinates_and_bonds(page, test_db):
     diagram = canvas.bounding_box()
     top = controls.bounding_box()
     bottom = coordinates.bounding_box()
+    upper = overlay.bounding_box()
+    assert upper["x"] == bottom["x"]
+    assert 0 < bottom["y"] - upper["y"] - upper["height"] <= 8
     assert 0 <= top["y"] - diagram["y"] <= 8
     assert 0 <= diagram["x"] + diagram["width"] - top["x"] - top["width"] <= 8
     assert 0 <= bottom["x"] - diagram["x"] <= 8
@@ -137,6 +156,7 @@ def test_switch_coordinates_and_bonds(page, test_db):
     expect(tip).to_be_visible()
     page.get_by_role("button", name="Molecule coordinates").click()
     expect(warning).to_be_hidden()
+    expect(overlay).to_be_hidden()
     page.get_by_role("button", name="Cluster coordinates").click()
 
     fullscreen = controls.get_by_role("button", name="Fullscreen")
@@ -147,7 +167,7 @@ def test_switch_coordinates_and_bonds(page, test_db):
     expect(
         expanded.get_by_role("button", name="More information about proximity mapping")
     ).to_be_visible()
-    expect(expanded.get_by_role("checkbox", name="Show constituents")).to_be_visible()
+    expect(expanded.get_by_role("group", name="Overlay")).to_be_visible()
     expect(canvas).to_have_css("width", f"{page.viewport_size['width']}px")
     assert canvas.bounding_box()["height"] >= page.viewport_size["height"] * 0.8
     fullscreen.click()
@@ -178,7 +198,7 @@ def test_switch_coordinates_and_bonds(page, test_db):
         ]
         for basis in ("geometry", "constituents"):
             row = table.get_by_role("row", name=f"Molecules ({basis})")
-            expect(row.locator("molecule-pill")).to_have_text(
+            expect(row.locator("molecule-pill")).to_contain_text(
                 [part["text"] for part in views[basis]["molecules"]["constituents"]]
             )
             row = table.get_by_role("row", name=f"SMILES ({basis})")
@@ -197,7 +217,7 @@ def test_switch_coordinates_and_bonds(page, test_db):
     assert 0 < lower["y"] - upper["y"] - upper["height"] <= 8
     page.get_by_role("button", name="Constituents", exact=True).click()
     check_rows()
-    expect(heading).to_have_text(title)
+    assert heading.text_content() == title
     page.get_by_role("button", name="Cluster coordinates").click()
     expect(representation).to_be_hidden()
     check_rows()
@@ -227,10 +247,9 @@ def test_switch_coordinates_and_bonds(page, test_db):
     expect(page.get_by_role("button", name="Hide diagram")).to_be_focused()
 
 
-def test_multiple_assignments():
+def test_separate_molecule_copies():
     nominal = Chem.AddHs(Chem.MolFromSmiles("Cl.Cl.N.N"))
     mol = Chem.AddHs(Chem.MolFromSmiles("[Cl-].[Cl-].[NH4+].[NH4+]"))
-    mol.AddConformer(Chem.Conformer(mol.GetNumAtoms()))
     declared = dict(
         graph=Chem.MolToMolBlock(nominal),
         constituents=[dict(count=2), dict(count=2)],
@@ -239,8 +258,8 @@ def test_multiple_assignments():
     )
     geometry = dict(atom_map=list(range(12)), constituents=[])
     overlay = constituent_overlay(declared, geometry, mol)
-    assert overlay["groups"][0] == [0, 4, 1, 8]
-    assert [h["index"] for h in overlay["changes"]] == [4, 8]
+    assert overlay["groups"][0] == [[0], [1], [4], [8]]
+    assert overlay["groups"][1] == [[2, 5, 6, 7], [3, 9, 10, 11]]
     assert not overlay["proximity"]
 
 
@@ -251,7 +270,7 @@ def test_unmapped_constituents(test_db, monkeypatch):
         ).fetchone()[0]
         graphs = cluster_structures(db.db, cluster_id)
         views, blocks = detail_structures(db, cluster_id)
-        assert views["geometry"]["overlay"]["changes"] == []
+        assert len(views["geometry"]["overlay"]["groups"]) == 1
         assert "cluster" not in blocks["constituents"]
         monkeypatch.setattr("vms.cluster_info.cluster_structures", lambda *_: graphs)
         graphs["constituents"]["atom_map"] = None

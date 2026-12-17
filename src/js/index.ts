@@ -2,7 +2,8 @@ import AlpineModule from 'alpinejs'
 import HtmxModule from 'htmx.org'
 import 'htmx-ext-sse'
 import '@rcarls/rc-range-slider/define';
-import $3Dmol from '3dmol';
+import $3Dmol, { type GLShape } from '3dmol';
+import { envelope } from './constituent-envelope.ts';
 import {UnitSystem as UnitSystemCls} from './unitsystem.ts';
 import clusterpicker from './clusterpicker.js';
 import pathwaygroup from './pathwaygroup.js';
@@ -27,18 +28,18 @@ AlpineModule.data('settingsForm', settingsform);
 AlpineModule.data('unitswitcher', unitswitcher);
 AlpineModule.data('clusterStructure', () => {
   let viewer: ReturnType<typeof $3Dmol.createViewer> | undefined;
-  let overlay: { groups: number[][], changes: { index: number }[] } | null;
+  let overlay: { groups: number[][][] } | null;
+  let envelopes: GLShape[][] | undefined;
+  let vdw = false;
   let previousBlock: string | undefined;
   let observer: ResizeObserver;
   return {
     blocks: {} as Record<string, Record<string, string>>,
     modes: {} as Record<string, string[]>,
     representation: 'geometry',
-    showConstituents: true,
+    overlayMode: 'constituents',
     selectedGroup: null as number | null,
     hoveredGroup: null as number | null,
-    selectedH: null as number | null,
-    hoveredH: null as number | null,
     color(group: number) {
       const palette = ['#7c3aed', '#eb7900', '#0086cb', '#00966f', '#d73977', '#996633', '#475569'];
       return palette[group % palette.length];
@@ -76,6 +77,7 @@ AlpineModule.data('clusterStructure', () => {
       this.blocks = JSON.parse(this.$el.dataset.blocks!);
       this.modes = JSON.parse(this.$refs.availableModes.textContent!);
       overlay = JSON.parse(this.$el.dataset.overlay!);
+      if (!overlay) this.overlayMode = 'none';
       if (!this.blocks.geometry) this.representation = 'constituents';
       const canvas = this.$refs.canvas;
       const draw = () => {
@@ -84,45 +86,44 @@ AlpineModule.data('clusterStructure', () => {
         if (!block) return;
         viewer ??= $3Dmol.createViewer(canvas, { backgroundColor: 'white' });
         viewer.resize();
-        viewer.removeAllShapes();
         if (block !== previousBlock) {
+          viewer.removeAllShapes();
+          envelopes = undefined;
           viewer.removeAllModels();
           viewer.addModel(block, 'sdf', { keepH: true });
           viewer.setStyle({}, { stick: {} });
           viewer.setStyle({ bonds: 0 }, { sphere: { scale: 0.3 } });
           viewer.zoomTo();
+          if (this.cluster) viewer.zoom(0.9);
           previousBlock = block;
         }
-        if (overlay && this.cluster && this.showConstituents) {
-          const atoms = viewer.getModel().selectedAtoms({});
-          const active = this.hoveredGroup ?? this.selectedGroup;
-          const changed = new Set(overlay.changes.map(h => h.index));
-          for (const [group, indices] of overlay.groups.entries()) {
-            if (active !== null && active !== group) continue;
-            const color = this.color(group);
-            const halo = viewer.addShape({ color, opacity: active === null ? 0.32 : 0.5 });
-            for (const index of indices) {
-              const atom = atoms[index];
-              const center = { x: atom.x!, y: atom.y!, z: atom.z! };
-              if (changed.has(index)) {
-                viewer.addSphere({
-                  center, color, radius: this.selectedH === index ? 0.72 : 0.57, opacity: 0.65,
-                  clickable: true, callback: () => { this.selectedH = this.selectedH === index ? null : index; },
-                  hoverable: true, hover_callback: () => { this.hoveredH = index; },
-                  unhover_callback: () => { this.hoveredH = null; },
-                });
-              } else {
-                halo.addSphere({ center, radius: atom.elem === 'H' ? 0.41 : 0.58 });
-              }
-            }
-          }
+        const showVDW = this.cluster && this.overlayMode === 'vdw';
+        if (showVDW !== vdw) {
+          if (showVDW) viewer.addSurface('VDW', { opacity: 0.35 });
+          else viewer.removeAllSurfaces();
+          vdw = showVDW;
         }
+        const showGroups = this.cluster && this.overlayMode === 'constituents';
+        if (showGroups && overlay && !envelopes) {
+          const atoms = viewer.getModel().selectedAtoms({});
+          envelopes = overlay.groups.map((copies, group) => copies.map(indices =>
+            viewer!.addIsosurface(envelope(atoms, indices), {
+              color: this.color(group), isoval: 0.5, smoothness: 3,
+            })
+          ));
+        }
+        const active = this.hoveredGroup ?? this.selectedGroup;
+        envelopes?.forEach((shapes, group) => {
+          for (const shape of shapes) {
+            shape.updateStyle({
+              hidden: !showGroups || (active !== null && active !== group),
+              opacity: active === null ? 0.3 : 0.48,
+            });
+          }
+        });
         viewer.render();
       };
-      this.$watch('[basis, mode, coordinates, showConstituents, selectedGroup, hoveredGroup, selectedH]', () => {
-        this.hoveredH = null;
-        this.$nextTick(draw);
-      });
+      this.$watch('[basis, mode, coordinates, overlayMode, selectedGroup, hoveredGroup]', () => this.$nextTick(draw));
       observer = new ResizeObserver(draw);
       observer.observe(canvas);
     },
