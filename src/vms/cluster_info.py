@@ -58,62 +58,31 @@ def cluster_displays(connection, ids=None, *, separate_sources=False):
 
 
 def constituent_overlay(declared, geometry, mol):
-    """Express catalogue fragments and H assignments in geometry SDF atom order."""
+    """Express individual catalogue fragments in geometry SDF atom order."""
     nominal = Chem.MolFromMolBlock(declared["graph"], removeHs=False)
     by_ase = {j: i for i, j in enumerate(geometry["atom_map"])}
     indices = [by_ase[j] for j in declared["atom_map"]]
-    groups = []
-    # The importer concatenates the catalogue SMILES in composition order.
+    # Keep copies separate, even when they share a legend entry.
     fragments = iter(Chem.GetMolFrags(nominal))
-    for part in declared["constituents"]:
-        groups.append(
-            [indices[i] for _ in range(part["count"]) for i in next(fragments)]
-        )
+    groups = [[] for _ in declared["constituents"]]
+    membership = {}
+    for group, part in enumerate(declared["constituents"]):
+        for copy in range(part["count"]):
+            for i in next(fragments):
+                membership[indices[i]] = (group, copy)
 
-    def parent(atom):
-        if atom.GetAtomicNum() == 1 and atom.GetDegree() == 1:
-            return atom.GetNeighbors()[0].GetIdx()
-
-    names = {
-        part["smiles"]: part["common_name"]
-        or formula_text(part["formula"], part["charge"])
-        for part in geometry["constituents"]
-    }
-    molecules = {}
-    atom_ids = []
-    frags = Chem.GetMolFrags(mol, asMols=True, fragsMolAtomMapping=atom_ids)
-    for frag, ids in zip(frags, atom_ids, strict=True):
-        smiles = Chem.MolToSmiles(Chem.RemoveHs(frag))
-        molecules.update(dict.fromkeys(ids, names.get(smiles, smiles)))
-    changes = []
-    conf = mol.GetConformer()
-
-    def distance(h, i, separator):
-        length = conf.GetAtomPosition(h).Distance(conf.GetAtomPosition(i))
-        return f"{mol.GetAtomWithIdx(i).GetSymbol()}{separator}H {length:.2f} Å"
-
-    for atom in nominal.GetAtoms():
-        old = parent(atom)
-        if old is None:
-            continue
-        h = indices[atom.GetIdx()]
-        old = indices[old]
-        new = parent(mol.GetAtomWithIdx(h))
-        if new is None or old == new:
-            continue
-
-        changes.append(
-            dict(
-                index=h,
-                group=next(i for i, group in enumerate(groups) if h in group),
-                nominal=distance(h, old, "···"),
-                geometry=distance(h, new, "–"),
-                molecule=molecules[h],
-            )
-        )
+    # A reassigned H stays in its declared colour, with no bridge to its
+    # nominal parent or to the molecule that now binds it.
+    within = Chem.RWMol(mol)
+    for bond in mol.GetBonds():
+        a, b = bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()
+        if membership[a] != membership[b]:
+            within.RemoveBond(a, b)
+    for fragment in Chem.GetMolFrags(within):
+        group, _ = membership[fragment[0]]
+        groups[group].append(list(fragment))
     return dict(
         groups=groups,
-        changes=changes,
         proximity=declared["provenance"]["mapping"] == "proximity",
     )
 
