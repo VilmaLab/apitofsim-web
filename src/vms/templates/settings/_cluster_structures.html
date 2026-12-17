@@ -14,14 +14,26 @@
     <div x-ref="viewer" class="relative flex flex-col bg-white"
          @fullscreenchange="fullscreen = document.fullscreenElement === $el">
         <div x-show="showDiagram" :class="fullscreen ? 'min-h-0 flex-1' : 'mb-2'">
-            <div class="@container relative mx-auto w-full bg-white"
+            <div class="@container relative mx-auto w-full bg-white" x-ref="diagram"
+                 @mousemove="identifyMolecule($event)" @mouseleave="hideMolecule()" @mousedown="hideMolecule()"
+                 @keydown.escape.window="hideMolecule()"
                  :class="fullscreen ? 'h-full' : 'aspect-square max-w-[400px] border border-gray-300'">
                 <div class="relative size-full" x-show="mode === '3D'" x-ref="canvas"></div>
                 {% for basis, view in views.items() %}
                 {% for mode, svg in view.pictures.items() %}
-                <div class="size-full [&>svg]:size-full" x-show="basis === '{{ basis }}' && mode === '{{ mode }}'">{{ svg|safe }}</div>
+                <div class="size-full [&>svg]:size-full" data-picture="{{ basis }}-{{ mode }}" x-show="basis === '{{ basis }}' && mode === '{{ mode }}'">{{ svg|safe }}</div>
                 {% endfor %}
                 {% endfor %}
+                <div x-ref="moleculeTip" role="tooltip" hidden
+                     class="pointer-events-none absolute z-20 w-max max-w-[95%] rounded-md border border-gray-300 bg-white px-2 py-1 text-sm shadow-lg">
+                    {% for basis, view in views.items() %}
+                    <div data-basis="{{ basis }}" data-groups="{{ view.atom_groups|tojson }}">
+                        {% for part in view.molecules.constituents %}
+                        <div hidden>{{ molecule_pill(dict(part, count=1), interactive=false) }} {{ part.common_name or '' }}</div>
+                        {% endfor %}
+                    </div>
+                    {% endfor %}
+                </div>
                 <div class="{{ group }} absolute z-10 top-1 right-1" role="group" aria-label="Diagram controls">
                     <button type="button" aria-label="Fullscreen" title="Fullscreen" :aria-pressed="fullscreen"
                             x-show="document.fullscreenEnabled" class="{{ toggle }} inline-flex items-center border-r"
