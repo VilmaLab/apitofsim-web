@@ -1,12 +1,11 @@
 {% from "ui/_cluster_label.html" import cluster_label, molecule_pill %}
 {% from "ui/_tooltip.html" import tooltip %}
-{% macro molecule_rows(label, basis=none) %}
-    <tr {% if basis %}x-show="basis === '{{ basis }}'"{% endif %}><td class="p-1 pr-4">Names</td><td class="p-1">
-        {% for part in label.constituents %}{{ part.common_name or part.text }}{% if part.count > 1 %} ×{{ part.count }}{% endif %}{{ " · " if not loop.last }}{% endfor %}
-    </td></tr>
-    <tr {% if basis %}x-show="basis === '{{ basis }}'"{% endif %}><td class="p-1 pr-4">{% if basis == 'geometry' %}Geometry-derived molecules{% else %}Molecules{% endif %}</td><td class="p-1">{{ cluster_label(label, metadata=false) }}</td></tr>
+{% macro molecules(label, suffix='') %}
+    <tr><td class="p-1 pr-4">Molecules{{ suffix }}</td><td class="p-1">{{ cluster_label(label, metadata=false) }}</td></tr>
 {% endmacro %}
 {% if views %}
+{% set distinct = views.geometry and views.constituents and views.geometry.smiles != views.constituents.smiles %}
+{% set bases = ['geometry', 'constituents'] if distinct else ['geometry' if views.geometry else 'constituents'] %}
 {% set overlay = views.geometry.overlay if views.geometry else none %}
 {% set group = "flex items-stretch overflow-hidden rounded border border-gray-300 bg-white text-xs font-semibold" %}
 {% set toggle = "min-h-7 border-gray-300 px-2 enabled:hover:bg-gray-100 aria-pressed:bg-blue-700 aria-pressed:text-white disabled:opacity-50" %}
@@ -14,14 +13,6 @@
 <tr><td colspan="2">
     <div x-ref="viewer" class="relative flex flex-col bg-white"
          @fullscreenchange="fullscreen = document.fullscreenElement === $el">
-        <div role="group" aria-label="Representation" x-show="!cluster" class="{{ group }} w-fit max-w-full"
-             :class="fullscreen ? 'absolute top-1 left-1 z-10 max-[520px]:top-10' : 'my-2'">
-            <span class="self-center px-2 font-normal max-[480px]:hidden">Representation</span>
-            {% for basis in ['constituents','geometry'] %}
-            <button type="button" class="{{ toggle }} border-l"
-                    :aria-pressed="basis === '{{ basis }}'" @click="representation = '{{ basis }}'" {% if basis not in views %}disabled{% endif %}>{{ basis|capitalize }}</button>
-            {% endfor %}
-        </div>
         <div x-show="showDiagram" :class="fullscreen ? 'min-h-0 flex-1' : 'mb-2'">
             <div class="relative mx-auto w-full bg-white"
                  :class="fullscreen ? 'h-full' : 'aspect-square max-w-[400px] border border-gray-300'">
@@ -48,13 +39,24 @@
                         <svg class="size-3" aria-hidden="true"><use href="#fa-xmark"></use></svg>
                     </button>
                 </div>
-                <div class="{{ group }} absolute z-10 bottom-1 left-1" role="group" aria-label="Coordinates" x-show="mode === '3D'">
-                    <span class="self-center px-2 font-normal">Coordinates:</span>
-                    {% for coord in ['cluster','molecule'] %}
-                    <button type="button" class="{{ toggle }} border-l" aria-label="{{ coord|capitalize }} coordinates"
-                            @click="chooseCoordinates('{{ coord }}')" :aria-pressed="coordinates === '{{ coord }}'"
-                            {% if not blocks.values()|selectattr(coord)|list %}disabled{% endif %}>{{ coord|capitalize }}</button>
-                    {% endfor %}
+                <div class="absolute bottom-1 left-1 z-10 flex max-w-[calc(100%-0.5rem)] flex-col items-start gap-1">
+                    {% if distinct %}
+                    <div class="{{ group }} max-w-full" role="group" aria-label="Representation" x-show="!cluster">
+                        <span class="self-center px-2 font-normal max-[480px]:hidden">Representation:</span>
+                        {% for basis in bases %}
+                        <button type="button" class="{{ toggle }} border-l"
+                                :aria-pressed="basis === '{{ basis }}'" @click="representation = '{{ basis }}'">{{ basis|capitalize }}</button>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                    <div class="{{ group }}" role="group" aria-label="Coordinates" x-show="mode === '3D'">
+                        <span class="self-center px-2 font-normal">Coordinates:</span>
+                        {% for coord in ['cluster','molecule'] %}
+                        <button type="button" class="{{ toggle }} border-l" aria-label="{{ coord|capitalize }} coordinates"
+                                @click="chooseCoordinates('{{ coord }}')" :aria-pressed="coordinates === '{{ coord }}'"
+                                {% if not blocks.values()|selectattr(coord)|list %}disabled{% endif %}>{{ coord|capitalize }}</button>
+                        {% endfor %}
+                    </div>
                 </div>
             </div>
         </div>
@@ -103,14 +105,16 @@
             x-ref="showDiagram" @click="showDiagram = true; $nextTick(() => requestAnimationFrame(() => $refs.hideDiagram.focus()))">Show diagram</button>
     <script type="application/json" x-ref="availableModes">{{ modes|tojson }}</script>
 </td></tr>
-{% for basis, view in views.items() %}
-    {{ molecule_rows(view.molecules, basis) }}
-    <tr x-show="basis === '{{ basis }}'"><td class="p-1 pr-4">SMILES</td><td class="p-1"><code class="break-all">{{ view.smiles }}</code></td></tr>
+{% for basis in bases %}
+    {{ molecules(views[basis].molecules, ' (' ~ basis ~ ')' if distinct else '') }}
+{% endfor %}
+{% for basis in bases %}
+    <tr><td class="p-1 pr-4">SMILES{% if distinct %} ({{ basis }}){% endif %}</td><td class="p-1"><code class="break-all">{{ views[basis].smiles }}</code></td></tr>
 {% endfor %}
 </tbody>
 {% else %}
 <tbody>
     {% if raw %}<tr><td colspan="2"><div class="relative mx-auto aspect-square max-w-[400px]" x-data="coordinateCloud" data-xyz="{{ raw }}"></div></td></tr>{% endif %}
-    {% if declared.constituents %}{{ molecule_rows(declared) }}{% endif %}
+    {% if declared.constituents %}{{ molecules(declared) }}{% endif %}
 </tbody>
 {% endif %}
