@@ -20,6 +20,7 @@ from vms.app import (
     cluster_source_fragment,
     hypothetical_spectrogram_fragment,
     instrument_fragment,
+    pathway_results,
     pathways_context,
     templates,
 )
@@ -156,6 +157,39 @@ def test_pathways_context_includes_only_selected_parent_and_products(form, clust
     assert pathways[11]["product2"] == (3, "Product A")
     assert all(pathway["bonding_energy"] == 1 for pathway in pathways.values())
     assert [entry.name for entry in form.pathways] == ["pathways-0", "pathways-1"]
+
+
+def test_recorded_pathways(cluster_db, page):
+    cluster_db.db.execute("""
+        CREATE TABLE multi_pathway_experiment_result AS
+            SELECT 1 AS id, 42 AS experiment_run_id, 1 AS cluster_id, 6 AS n_escaped_total;
+        CREATE VIEW multi_cluster_result AS SELECT * FROM multi_pathway_experiment_result;
+        CREATE TABLE pathway_fragmentation (experiment_result_id INT, pathway_id INT, count INT);
+        INSERT INTO pathway_fragmentation VALUES (1, 10, 2), (2, 11, 99);
+    """)
+    result = {"cluster": 1, "experiment": 42}
+    context = pathway_results(cluster_db, result)
+    assert context["total"] == 8
+    assert context["survived"] == 6
+    assert [p["id"] for p in context["pathways"]] == [10]
+    template = templates.env.get_template("settings/_render_pathways.html")
+    html = template.render(readonly=True, **context)
+    assert "75.0%" in html and "25.0%" in html
+    assert "<select" not in html and "<input" not in html
+    page.set_content(html)
+    parent = page.locator("#spectrogram-line-cluster-1").evaluate(
+        "el => el.getBBox().height"
+    )
+    product = page.locator("#spectrogram-line-cluster-3").evaluate(
+        "el => el.getBBox().height"
+    )
+    assert product > 0
+    assert parent == pytest.approx(3 * product)
+
+    cluster_db.db.execute("INSERT INTO pathway_fragmentation VALUES (1, 11, 0)")
+    context = pathway_results(cluster_db, result)
+    assert {p["id"]: p["count"] for p in context["pathways"]} == {10: 2, 11: 0}
+    assert "(0.0%)" in template.render(readonly=True, **context)
 
 
 def render(form, **context):

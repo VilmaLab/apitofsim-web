@@ -103,14 +103,22 @@
     </span>
 {% endmacro %}
 
-{% macro reaction(pathway, saved_variants) %}
+{% macro reaction(pathway, saved_variants=0) %}
     {{ cluster_link(*pathway.cluster) }}
     <span aria-hidden="true" class="shrink-0 text-red-600">→</span>
     <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-        {{ cluster_link(*pathway.products[0], choices=pathway.product_choices[0], pathway_id=pathway.id, saved_variants=saved_variants) }}
-        <span aria-hidden="true">+</span>
-        {{ cluster_link(*pathway.products[1], choices=pathway.product_choices[1], pathway_id=pathway.id, saved_variants=saved_variants) }}
+        {% for product in pathway.products %}
+            {% if not loop.first %}<span aria-hidden="true">+</span>{% endif %}
+            {{ cluster_link(*product, choices=() if readonly else pathway.product_choices[loop.index0], pathway_id=pathway.id, saved_variants=saved_variants) }}
+        {% endfor %}
     </div>
+{% endmacro %}
+
+{% macro outcome(count) %}
+    <span class="ml-auto whitespace-nowrap tabular-nums">
+        <strong>{{ "{:,}".format(count) }}</strong>
+        <span class="text-gray-600">({{ "{:.1%}".format(count / total) if total else "—" }})</span>
+    </span>
 {% endmacro %}
 
 {% if primary_cluster is none %}
@@ -131,6 +139,9 @@
             }
         }">
         <div class="order-2 min-w-0 lg:order-1 xl:col-start-2 xl:row-start-1 xl:w-fit xl:max-w-full xl:justify-self-center">
+            {% if readonly %}
+                <h2 class="border-b border-gray-300 pb-2 font-semibold">{{ "{:,}".format(total) }} completed realisations</h2>
+            {% endif %}
             <div class="flex flex-wrap items-center gap-2 border-b border-gray-200 py-3">
                 <span class="shrink-0 text-sm font-medium text-gray-600 sm:w-28">Survival</span>
                 <div class="flex min-w-0 max-w-full items-center gap-2">
@@ -138,7 +149,17 @@
                     <span aria-hidden="true" class="shrink-0 text-gray-500">→</span>
                     {{ cluster_link(*primary_cluster) }}
                 </div>
+                {% if readonly %}{{ outcome(survived) }}{% endif %}
             </div>
+            {% if readonly %}
+                {% for pathway in pathways %}
+                    <div class="flex flex-wrap items-center gap-2 border-b border-gray-200 py-3" data-pathway-id="{{ pathway.id }}">
+                        <div class="flex min-w-0 items-center gap-1.5 leading-7">{{ reaction(pathway) }}</div>
+                        {{ outcome(pathway.count) }}
+                        <p class="w-full text-sm text-gray-700">Fragmentation energy {{ "%0.5g"|format(pathway.bonding_energy) }} E<sub>h</sub></p>
+                    </div>
+                {% endfor %}
+            {% else %}
             <div class="grid auto-rows-fr gap-2 pt-2">
             {% for group in pathway_groups %}
                 {% set multiple = group.variants|length > 1 %}
@@ -190,6 +211,7 @@
                 </div>
             {% endfor %}
             </div>
+            {% endif %}
         </div>
         <div class="sticky top-0 z-20 order-1 flex h-[min(50dvh,24rem)] min-w-0 flex-col border border-gray-300 bg-white lg:top-4 lg:order-2 lg:h-auto lg:self-start lg:border-0 xl:contents">
             <div class="flex shrink-0 border-b border-gray-200 xl:hidden" role="tablist" aria-label="Cluster views">
