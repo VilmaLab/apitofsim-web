@@ -127,18 +127,12 @@
     </h2>
 {% else %}
     <div class="isolate grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,0.9fr)]"
-        x-data="{
-            current_cluster: {{ primary_cluster[0] }},
-            active_cluster: null,
-            active_view: 'spectrogram',
-            selectCluster(id) {
-                if (this.current_cluster !== id) {
-                    this.current_cluster = id;
-                    this.active_view = 'details';
-                }
-            }
-        }">
-        <div class="order-2 min-w-0 lg:order-1 xl:col-start-2 xl:row-start-1 xl:w-fit xl:max-w-full xl:justify-self-center">
+        x-data="pathways({{ primary_cluster[0] }})"
+        {% if not readonly %}
+            x-init="updatePreview()" @pathway-change="updatePreview()"
+            data-masses='{{ charged_masses|tojson }}'
+        {% endif %}>
+        <div class="order-2 min-w-0 lg:order-1 xl:col-start-2 xl:row-start-1{% if not readonly %} xl:w-fit xl:max-w-full xl:justify-self-center{% endif %}">
             {% if readonly %}
                 <h2 class="border-b border-gray-300 pb-2 font-semibold">{{ "{:,}".format(total) }} completed realisations</h2>
             {% endif %}
@@ -153,10 +147,12 @@
             </div>
             {% if readonly %}
                 {% for pathway in pathways %}
-                    <div class="flex flex-wrap items-center gap-2 border-b border-gray-200 py-3" data-pathway-id="{{ pathway.id }}">
+                    <div class="@container space-y-2 border-b border-gray-200 py-3" data-pathway-id="{{ pathway.id }}">
                         <div class="flex min-w-0 items-center gap-1.5 leading-7">{{ reaction(pathway) }}</div>
-                        {{ outcome(pathway.count) }}
-                        <p class="w-full text-sm text-gray-700">Fragmentation energy {{ "%0.5g"|format(pathway.bonding_energy) }} E<sub>h</sub></p>
+                        <div class="flex items-center gap-2 text-xs @sm:text-sm">
+                            <span class="text-gray-700">Fragmentation energy <span class="whitespace-nowrap">{{ "%0.5g"|format(pathway.bonding_energy) }} E<sub>h</sub></span></span>
+                            {{ outcome(pathway.count) }}
+                        </div>
                     </div>
                 {% endfor %}
             {% else %}
@@ -166,10 +162,7 @@
                 <div class="grid grid-cols-[auto_minmax(0,1fr)] items-stretch gap-2 border-b border-gray-200 pb-2"
                      data-pathway-group x-data="pathwayGroup('{{ group.selected }}', {{ group.enabled }})"
                      :class="enabled ? '' : 'opacity-50 grayscale'"
-                     @pathway-energy-error="revealedEnergy = $event.detail"
-                     hx-get="/fragments/hypothetical-spectrogram" hx-trigger="pathway-change"
-                     hx-target="#mass-spectrogram" hx-include="[name^=pathways-], [name=cluster]"
-                     hx-sync="#pathways-target:replace">
+                     @pathway-energy-error="revealedEnergy = $event.detail">
                     <div x-ref="toggles" class="mt-2">
                         {% for pathway in group.variants %}
                             {{ pathway.form.pathway }}
@@ -182,6 +175,7 @@
                             {{ pathway.form.enabled(
                                 class_="size-5 " ~ ("" if pathway.id == group.selected else "hidden"),
                                 data_pathway_id=pathway.id,
+                                data_products=[pathway.product1[0], pathway.product2[0]]|tojson,
                                 aria_label="Enable pathway " ~ cluster_labels[pathway.cluster[0]].text ~ " to " ~ cluster_labels[pathway.product1[0]].text ~ " and " ~ cluster_labels[pathway.product2[0]].text,
                                 **{':class': "{ hidden: active !== '" ~ pathway.id ~ "' }",
                                    '@change': "chooseVariant($el.dataset.pathwayId, $el.checked)"}
@@ -218,8 +212,8 @@
                 <button type="button" class="flex-1 p-2 text-sm" role="tab" aria-controls="mass-spectrogram" @click="active_view = 'spectrogram'" :aria-selected="active_view == 'spectrogram'" :class="active_view == 'spectrogram' ? 'border-b-2 border-blue-700 font-semibold' : ''">Spectrogram</button>
                 <button type="button" class="flex-1 p-2 text-sm" role="tab" aria-controls="species-details-panel" @click="active_view = 'details'" :aria-selected="active_view == 'details'" :class="active_view == 'details' ? 'border-b-2 border-blue-700 font-semibold' : ''">Details</button>
             </div>
-            <div id="mass-spectrogram" class="min-h-0 min-w-0 flex-1 items-center justify-center overflow-auto p-2 lg:overflow-visible lg:border lg:border-gray-300 lg:bg-white xl:sticky xl:top-4 xl:self-start xl:col-start-1 xl:row-start-1 [&_svg]:block [&_svg]:h-auto [&_svg]:max-h-full [&_svg]:w-full" role="tabpanel" aria-label="Spectrogram" :class="active_view == 'spectrogram' ? 'flex' : 'hidden xl:flex'">
-                {{ mass_spectrogram|safe }}
+            <div id="mass-spectrogram" class="min-h-0 min-w-0 flex-1 overflow-auto py-2 lg:border lg:border-gray-300 lg:bg-white xl:sticky xl:top-4 xl:self-start xl:col-start-1 xl:row-start-1" role="tabpanel" aria-label="Spectrogram" :class="active_view == 'spectrogram' ? 'block' : 'hidden xl:block'">
+                {% include "ui/_spectrogram.html" %}
             </div>
             <div id="species-details-panel" class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-2 lg:overflow-visible lg:border lg:border-gray-300 lg:bg-white xl:sticky xl:top-4 xl:col-start-3 xl:row-start-1 xl:block xl:self-start"
                  role="tabpanel" aria-label="Details"

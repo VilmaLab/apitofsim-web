@@ -18,7 +18,6 @@ from wtforms import FormField, SelectField
 from vms.app import (
     app,
     cluster_source_fragment,
-    hypothetical_spectrogram_fragment,
     instrument_fragment,
     pathway_results,
     pathways_context,
@@ -160,6 +159,9 @@ def test_pathways_context_includes_only_selected_parent_and_products(form, clust
 
 
 def test_recorded_pathways(cluster_db, page):
+    from apitofsim.workflow import sql_files
+
+    cluster_db.create_temp_views([sql_files.structure_names])
     cluster_db.db.execute("""
         CREATE TABLE multi_pathway_experiment_result AS
             SELECT 1 AS id, 42 AS experiment_run_id, 1 AS cluster_id, 6 AS n_escaped_total;
@@ -177,19 +179,30 @@ def test_recorded_pathways(cluster_db, page):
     assert "75.0%" in html and "25.0%" in html
     assert "<select" not in html and "<input" not in html
     page.set_content(html)
-    parent = page.locator("#spectrogram-line-cluster-1").evaluate(
-        "el => el.getBBox().height"
+    for path in (
+        "/analysis/bokeh/static/js/bokeh.min.js",
+        "/viewer-components/api-spectrogram.js",
+    ):
+        page.add_script_tag(content=TestClient(app).get(path).text)
+    page.wait_for_function("Bokeh.documents[0]?.get_model_by_name('spectrogram_peaks')")
+    peaks = page.evaluate(
+        "Bokeh.documents[0].get_model_by_name('spectrogram_peaks').data"
     )
-    product = page.locator("#spectrogram-line-cluster-3").evaluate(
-        "el => el.getBBox().height"
-    )
-    assert product > 0
-    assert parent == pytest.approx(3 * product)
+    intensity = dict(zip(peaks["cluster_id"], peaks["intensity"], strict=True))
+    assert intensity[3] > 0
+    assert intensity[1] == pytest.approx(3 * intensity[3])
 
     cluster_db.db.execute("INSERT INTO pathway_fragmentation VALUES (1, 11, 0)")
     context = pathway_results(cluster_db, result)
     assert {p["id"]: p["count"] for p in context["pathways"]} == {10: 2, 11: 0}
     assert "(0.0%)" in template.render(readonly=True, **context)
+    cluster_db.db.execute(
+        "UPDATE pathway_fragmentation SET count = 5 WHERE pathway_id = 11 AND experiment_result_id = 1"
+    )
+    assert [p["id"] for p in pathway_results(cluster_db, result)["pathways"]] == [
+        11,
+        10,
+    ]
 
 
 def render(form, **context):
@@ -214,15 +227,14 @@ def load(page, form, hash="voltagecontrols", **context):
         ),
     )
     page.route("http://testserver/static/**", lambda route: route.abort())
-    asset = "/viewer-components/molecule-pill.js"
-    response = TestClient(app).get(asset)
-    assert response.is_success
-    page.route(
-        "http://testserver" + asset,
-        lambda route: route.fulfill(
-            body=response.content, content_type="text/javascript"
-        ),
-    )
+
+    def serve_asset(route):
+        response = TestClient(app).get(route.request.url)
+        assert response.is_success
+        route.fulfill(body=response.content, content_type="text/javascript")
+
+    page.route("http://testserver/viewer-components/**", serve_asset)
+    page.route("http://testserver/analysis/bokeh/static/**", serve_asset)
     page.goto(f"http://testserver/#{hash}")
     page.add_style_tag(path=str(STATIC_CSS))
     page.add_script_tag(path=str(STATIC_JS))
@@ -490,9 +502,7 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
     expect(page.locator("#cluster")).to_have_value("2")
 
 
-def test_grouped_pathway_variants_keep_separate_form_records(
-    page, form, cluster_db, monkeypatch
-):
+def test_grouped_pathway_variants_keep_separate_form_records(page, form, cluster_db):
     cluster_db.db.execute("""
         UPDATE cluster SET common_name = CASE id WHEN 1 THEN '1A_2SA_negative'
             WHEN 3 THEN '1A_1SA_negative' WHEN 4 THEN '1SA_neutral'
@@ -513,46 +523,31 @@ def test_grouped_pathway_variants_keep_separate_form_records(
         )
     context = pathways_context(form, 1)
     assert [len(group["variants"]) for group in context["pathway_groups"]] == [4, 1]
-    enabled_ids = []
-    monkeypatch.setattr("vms.app.SettingsForm", ExampleSettingsForm)
-    preview_client = TestClient(
-        Starlette(
-            routes=[
-                Route(
-                    "/fragments/hypothetical-spectrogram",
-                    hypothetical_spectrogram_fragment,
-                )
-            ]
-        )
-    )
-
-    def preview(route):
-        data = dict(parse_qsl(route.request.url.split("?", 1)[1]))
-        enabled_ids.append(
-            {
-                int(data[f"{name.removesuffix('-enabled')}-pathway"])
-                for name in data
-                if name.endswith("-enabled")
-            }
-        )
-        token = current_db.set(cluster_db)
-        try:
-            response = preview_client.get(route.request.url)
-        finally:
-            current_db.reset(token)
-        assert response.status_code == 200
-        route.fulfill(body=response.text)
-
     page.set_viewport_size({"width": 1000, "height": 900})
-    page.route("http://testserver/fragments/hypothetical-spectrogram?*", preview)
     load(page, form, "fragmentationpathways", **context)
     spectrogram = page.get_by_role("tab", name="Spectrogram")
     details = page.get_by_role("tab", name="Details")
-    peaks = page.locator("#mass-spectrogram [id^='spectrogram-line-cluster-']")
-    expect(peaks).to_have_count(2)
-    expect(page.locator("#spectrogram-line-cluster-4")).to_have_count(0)
+    expect(page.locator("api-spectrogram .bk-Canvas")).to_be_visible()
+    page.evaluate("window.initialPlot = Bokeh.index.roots[0]")
+
+    def expect_preview(ids):
+        page.wait_for_function(
+            """ids => {
+            const peaks = Bokeh.documents[0].get_model_by_name('spectrogram_peaks').data;
+            return initialPlot === Bokeh.index.roots[0] &&
+                peaks.cluster_id.slice().sort().join() === ids.join() &&
+                peaks.intensity.every(value => value === 1);
+        }""",
+            arg=ids,
+            timeout=5000,
+        )
+
+    expect_preview([1, 3])
     expect(spectrogram).to_have_attribute("aria-selected", "true")
     parent = page.get_by_role("button", name=re.compile("^Inspect ")).first
+    plot = page.locator("api-spectrogram")
+    parent.hover(position={"x": 2, "y": 2})
+    expect(plot).to_have_attribute("active-cluster", "1")
     parent.click(position={"x": 2, "y": 2})
     expect(spectrogram).to_have_attribute("aria-selected", "true")
     groups = page.locator("[data-pathway-group]")
@@ -567,6 +562,18 @@ def test_grouped_pathway_variants_keep_separate_form_records(
     neutral = group.get_by_role("combobox", name="Variant for H₂SO₄", exact=True)
     ion = group.get_by_role("combobox", name="Variant for HSO₄⁻ · NH₃", exact=True)
     expect(group.get_by_role("combobox")).to_have_count(2)
+    canvas = plot.locator(".bk-Canvas")
+    point = page.evaluate("""() => ({
+        x: initialPlot.frame.x_scale.compute(10),
+        y: initialPlot.frame.y_scale.compute(0.5)
+    })""")
+    canvas.hover(position=point)
+    expect(plot).to_have_attribute("active-cluster", "3")
+    expect(ion.locator("..")).to_have_class(re.compile("ring-blue-400"))
+    canvas.click(position=point)
+    expect(plot).to_have_attribute("selected-cluster", "3")
+    expect(details).to_have_attribute("aria-selected", "true")
+    spectrogram.click()
     expect(neutral).to_have_value("10")
     expect(neutral.locator("option")).to_have_text(["Standard", "Without symmetry"])
     expect(ion.locator("option")).to_have_text(["Standard", "qh"])
@@ -586,32 +593,25 @@ def test_grouped_pathway_variants_keep_separate_form_records(
     spectrogram.click()
     neutral.click(position={"x": 2, "y": 2})
     expect(neutral).to_be_focused()
-    with page.expect_response("**/fragments/hypothetical-spectrogram?*"):
-        neutral.select_option(label="Without symmetry")
+    neutral.select_option(label="Without symmetry")
     expect(details).to_have_attribute("aria-selected", "true")
-    expect(peaks).to_have_count(2)
-    expect(page.locator("#spectrogram-line-cluster-6")).to_have_count(0)
+    expect_preview([1, 3])
     expect(neutral).to_have_value("13")
     assert group.evaluate("el => Alpine.$data(el).current_cluster") == 6
     expect(ion.locator("option:checked")).to_have_text("Standard")
     expect(group.locator("input[type=checkbox]:visible")).to_have_count(1)
     expect(group.locator("input[data-pathway-id='13']")).to_be_checked()
     expect(group.locator("input[data-pathway-id='10']")).not_to_be_checked()
-    assert enabled_ids[-1] == {11, 13}
-    with page.expect_response("**/fragments/hypothetical-spectrogram?*"):
-        ion.select_option(label="qh")
+    ion.select_option(label="qh")
     expect(neutral.locator("option:checked")).to_have_text("Without symmetry")
     expect(ion).to_have_value("15")
     group.get_by_role("button", name="qh", exact=True).hover()
     expect(
         group.get_by_role("tooltip", name="Quasi-harmonic correction")
     ).to_be_visible()
-    expect(page.locator("#spectrogram-line-cluster-7")).to_have_count(1)
-    assert enabled_ids[-1] == {11, 15}
-    with page.expect_response("**/fragments/hypothetical-spectrogram?*"):
-        group.get_by_role("checkbox").uncheck()
-    assert enabled_ids[-1] == {11}
-    expect(page.locator("#spectrogram-line-cluster-7")).to_have_count(0)
+    expect_preview([1, 3, 7])
+    group.get_by_role("checkbox").uncheck()
+    expect_preview([1, 3])
     spectrogram.click()
     parent.click(position={"x": 2, "y": 2})
     expect(details).to_have_attribute("aria-selected", "true")

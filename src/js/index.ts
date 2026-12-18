@@ -6,7 +6,7 @@ import $3Dmol, { type GLShape } from '3dmol';
 import { envelope, type Constituent } from './constituent-envelope.ts';
 import {UnitSystem as UnitSystemCls} from './unitsystem.ts';
 import clusterpicker from './clusterpicker.js';
-import pathwaygroup from './pathwaygroup.js';
+import pathwaygroup, { pathways } from './pathwaygroup.js';
 import quantityinput from './quantityinput.js';
 import settingsform from './settingsform.js';
 import unitswitcher from './unitswitcher.js';
@@ -21,8 +21,20 @@ declare global {
 window.htmx = HtmxModule;
 window.UnitSystem = UnitSystemCls;
 
+// Load the matching BokehJS runtime only on pages that mount a spectrum.
+AlpineModule.directive('spectrogram', () => {
+  if (document.querySelector('script[src="/viewer-components/api-spectrogram.js"]')) return;
+  for (const src of ['/analysis/bokeh/static/js/bokeh.min.js', '/viewer-components/api-spectrogram.js']) {
+    const script = document.createElement('script');
+    script.async = false;
+    script.src = src;
+    document.head.append(script);
+  }
+});
+
 AlpineModule.data('quantityinput', quantityinput);
 AlpineModule.data('clusterPicker', clusterpicker);
+AlpineModule.data('pathways', pathways);
 AlpineModule.data('pathwayGroup', pathwaygroup);
 AlpineModule.data('settingsForm', settingsform);
 AlpineModule.data('unitswitcher', unitswitcher);
