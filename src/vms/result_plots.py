@@ -1,6 +1,6 @@
 """Serve resultviewer Bokeh plots from completed simulation databases."""
 
-from apitofresview.webapp import explorer_bokeh, spectrogram_bokeh
+from apitofresview.webapp import explorer_bokeh
 from bokeh.models import Div
 from bokeh.server.asgi import BokehASGI
 
@@ -26,11 +26,11 @@ def make_bokeh_app(cluster_path):
                 raise ValueError("Invalid plot selection")
         return open_result_db(cluster_path, job["result_db_path"])
 
-    def render_plot(doc, plot, **kwargs):
+    def explorer(doc):
         try:
             db = database_for(doc)
             try:
-                plot(db, doc, structure_names=True, **kwargs)
+                explorer_bokeh(db, doc, structure_names=True, layout="contained")
             except Exception:
                 db.close()
                 raise
@@ -45,10 +45,4 @@ def make_bokeh_app(cluster_path):
             return
         doc.on_session_destroyed(lambda session_context: db.close())
 
-    def explorer(doc):
-        render_plot(doc, explorer_bokeh, layout="contained")
-
-    def spectrogram(doc):
-        render_plot(doc, spectrogram_bokeh)
-
-    return BokehASGI({"/explorer": explorer, "/spectrogram": spectrogram})
+    return BokehASGI({"/explorer": explorer})

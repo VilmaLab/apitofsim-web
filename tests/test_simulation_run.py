@@ -1,5 +1,6 @@
 import re
 
+import pytest
 from playwright.sync_api import expect
 
 REALIZATIONS = 5
@@ -167,11 +168,23 @@ def test_default_run_completes(page, server, tmp_path):
     expect(panel).to_contain_text(f"{REALIZATIONS} completed realisations")
     expect(panel.locator("[data-pathway-id]")).to_have_count(1)
     expect(panel.locator("input, select")).to_have_count(0)
-    expect(panel.locator("#mass-spectrogram svg")).to_be_visible()
-    page.set_viewport_size({"width": 390, "height": 844})
-    panel.locator("[data-pathway-id] button[aria-label^=Inspect]").last.click(
-        position={"x": 2, "y": 2}
+    plot = panel.locator("api-spectrogram")
+    expect(plot.locator(".bk-Canvas")).to_be_visible()
+    label = plot.locator("molecule-pill").first
+    label.hover()
+    page.wait_for_function(
+        "document.querySelector('api-spectrogram').activeCluster != null"
     )
+    label.click()
+    assert plot.evaluate(
+        "el => el.selectedCluster === Alpine.$data(el).current_cluster"
+    )
+    page.set_viewport_size({"width": 390, "height": 844})
+    row = panel.locator("[data-pathway-id]")
+    energy = row.get_by_text("Fragmentation energy").bounding_box()
+    count = row.locator("strong").bounding_box()
+    assert energy["y"] == pytest.approx(count["y"], abs=2)
+    row.locator("button[aria-label^=Inspect]").last.click(position={"x": 2, "y": 2})
     expect(panel.locator("#species-details-panel")).to_be_visible()
     expect(panel.locator("#species-details-panel")).to_contain_text("Atomic mass")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -195,6 +208,9 @@ def test_default_run_completes(page, server, tmp_path):
     expect_content_sized_frame(page, "Spectrogram plot")
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.set_viewport_size({"width": 1280, "height": 720})
+
+    spectrogram.get_by_role("radio").first.check()
+    expect(spectrogram.locator("#transmissionadjusted .bk-Canvas")).to_be_visible()
 
     page.reload()
     expect(page.locator('a[href="#explorer"]')).to_be_visible()
