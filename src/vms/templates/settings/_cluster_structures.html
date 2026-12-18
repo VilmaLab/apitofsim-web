@@ -1,35 +1,39 @@
-{% from "ui/_cluster_label.html" import cluster_label %}
+{% from "ui/_cluster_label.html" import cluster_label, molecule_pill %}
 {% from "ui/_tooltip.html" import tooltip %}
-{% macro molecule_rows(label, basis=none) %}
-    <tr {% if basis %}x-show="basis === '{{ basis }}'"{% endif %}><td class="p-1 pr-4">Names</td><td class="p-1">
-        {% for part in label.constituents %}{{ part.common_name or part.text }}{% if part.count > 1 %} ×{{ part.count }}{% endif %}{{ " · " if not loop.last }}{% endfor %}
-    </td></tr>
-    <tr {% if basis %}x-show="basis === '{{ basis }}'"{% endif %}><td class="p-1 pr-4">Molecules</td><td class="p-1">{{ cluster_label(label, metadata=false) }}</td></tr>
+{% macro molecules(label, suffix='') %}
+    <tr><td class="p-1 pr-4">Molecules{{ suffix }}</td><td class="p-1">{{ cluster_label(label, metadata=false) }}</td></tr>
 {% endmacro %}
 {% if views %}
+{% set distinct = views.geometry and views.constituents and views.geometry.smiles != views.constituents.smiles %}
+{% set bases = ['geometry', 'constituents'] if distinct else ['geometry' if views.geometry else 'constituents'] %}
+{% set overlay = views.geometry.overlay if views.geometry else none %}
 {% set group = "flex items-stretch overflow-hidden rounded border border-gray-300 bg-white text-xs font-semibold" %}
-{% set toggle = "min-h-7 border-gray-300 px-2 enabled:hover:bg-gray-100 aria-pressed:bg-blue-700 aria-pressed:text-white disabled:opacity-50" %}
-<tbody x-data="clusterStructure" x-effect="diagramPreference = preferredDiagramMode" data-blocks="{{ blocks|tojson|forceescape }}">
+{% set toggle = "min-h-7 border-gray-300 px-2 enabled:hover:bg-gray-100 aria-pressed:hover:bg-blue-800 aria-pressed:bg-blue-700 aria-pressed:text-white disabled:opacity-50" %}
+<tbody x-data="clusterStructure" x-effect="diagramPreference = preferredDiagramMode" data-overlay="{{ overlay|tojson|forceescape }}" data-blocks="{{ blocks|tojson|forceescape }}">
 <tr><td colspan="2">
-    <div x-ref="viewer" class="relative bg-white"
+    <div x-ref="viewer" class="relative flex flex-col bg-white"
          @fullscreenchange="fullscreen = document.fullscreenElement === $el">
-        <div role="group" aria-label="Bonds" class="{{ group }} w-fit"
-             :class="fullscreen ? 'absolute top-1 left-1 z-10 max-[380px]:top-10' : 'my-2'">
-            <span class="self-center px-2 font-normal">Bonds:</span>
-            {% for basis in ['constituents','geometry'] %}
-            <button type="button" class="{{ toggle }} border-l"
-                    :aria-pressed="basis === '{{ basis }}'" @click="basis = '{{ basis }}'" {% if basis not in views %}disabled{% endif %}>{{ basis|capitalize }}</button>
-            {% endfor %}
-        </div>
-        <div x-show="showDiagram" :class="fullscreen ? 'h-full' : 'mb-2'">
-            <div class="relative mx-auto w-full bg-white"
+        <div x-show="showDiagram" :class="fullscreen ? 'min-h-0 flex-1' : 'mb-2'">
+            <div class="@container relative mx-auto w-full bg-white" x-ref="diagram"
+                 @mousemove="identifyMolecule($event)" @mouseleave="hideMolecule()" @mousedown="hideMolecule()"
+                 @keydown.escape.window="hideMolecule()"
                  :class="fullscreen ? 'h-full' : 'aspect-square max-w-[400px] border border-gray-300'">
                 <div class="relative size-full" x-show="mode === '3D'" x-ref="canvas"></div>
                 {% for basis, view in views.items() %}
                 {% for mode, svg in view.pictures.items() %}
-                <div class="size-full [&>svg]:size-full" x-show="basis === '{{ basis }}' && mode === '{{ mode }}'">{{ svg|safe }}</div>
+                <div class="size-full [&>svg]:size-full" data-picture="{{ basis }}-{{ mode }}" x-show="basis === '{{ basis }}' && mode === '{{ mode }}'">{{ svg|safe }}</div>
                 {% endfor %}
                 {% endfor %}
+                <div x-ref="moleculeTip" role="tooltip" hidden
+                     class="pointer-events-none absolute z-20 w-max max-w-[95%] rounded-md border border-gray-300 bg-white px-2 py-1 text-sm shadow-lg">
+                    {% for basis, view in views.items() %}
+                    <div data-basis="{{ basis }}" data-groups="{{ view.atom_groups|tojson }}">
+                        {% for part in view.molecules.constituents %}
+                        <div hidden>{{ molecule_pill(dict(part, count=1), interactive=false) }} {{ part.common_name or '' }}</div>
+                        {% endfor %}
+                    </div>
+                    {% endfor %}
+                </div>
                 <div class="{{ group }} absolute z-10 top-1 right-1" role="group" aria-label="Diagram controls">
                     <button type="button" aria-label="Fullscreen" title="Fullscreen" :aria-pressed="fullscreen"
                             x-show="document.fullscreenEnabled" class="{{ toggle }} inline-flex items-center border-r"
@@ -39,7 +43,7 @@
                     {% for mode in ['3D','2D','ACS'] %}
                     <button type="button" class="{{ toggle }} border-r"
                             @click="preferredDiagramMode = '{{ mode }}'" :aria-pressed="mode === '{{ mode }}'"
-                            :disabled="!modes[basis].includes('{{ mode }}')">{{ mode }}</button>
+                            :disabled="!availableModes.includes('{{ mode }}')">{{ mode }}</button>
                     {% endfor %}
                     <button type="button" class="inline-flex min-h-7 items-center px-2 hover:bg-gray-100"
                             aria-label="Hide diagram" x-ref="hideDiagram"
@@ -47,21 +51,55 @@
                         <svg class="size-3" aria-hidden="true"><use href="#fa-xmark"></use></svg>
                     </button>
                 </div>
-                <div class="{{ group }} absolute z-10 bottom-1 left-1" role="group" aria-label="Coordinates" x-show="mode === '3D'">
-                    <span class="self-center px-2 font-normal">Coordinates:</span>
-                    {% for coord in ['cluster','molecule'] %}
-                    <button type="button" class="{{ toggle }} border-l" aria-label="{{ coord|capitalize }} coordinates"
-                            @click="preferredCoordinates = '{{ coord }}'" :aria-pressed="coordinates === '{{ coord }}'"
-                            :disabled="!blocks[basis]['{{ coord }}']">{{ coord|capitalize }}</button>
-                    {% endfor %}
-                </div>
-                {% for basis, view in views.items() if view.mapped %}
-                <template x-if="basis === '{{ basis }}' && mode === '3D' && coordinates === 'cluster' && showDiagram">
-                    <div class="absolute bottom-1 right-1 z-10">
-                        {{ tooltip("Constituent atoms mapped by proximity.", "proximity-" ~ cluster_id ~ "-" ~ basis, "proximity mapping", warning=True) }}
+                <div class="pointer-events-none absolute inset-x-1 bottom-1 z-10 flex flex-wrap-reverse items-start justify-between gap-1">
+                    <div class="pointer-events-auto flex max-w-full flex-col items-start gap-1">
+                        {% if distinct %}
+                        <div class="{{ group }} max-w-full" role="group" aria-label="Representation" x-show="!cluster">
+                            <span class="self-center px-2 font-normal max-[480px]:hidden">Representation:</span>
+                            {% for basis in bases %}
+                            <button type="button" class="{{ toggle }} border-l"
+                                    :aria-pressed="basis === '{{ basis }}'" @click="representation = '{{ basis }}'">{{ basis|capitalize }}</button>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                        <div class="{{ group }} max-w-full" role="group" aria-label="Overlay" x-show="cluster">
+                            <span class="self-center px-1.5 font-normal @max-[310px]:hidden">Overlay:</span>
+                            {% for value, label in [('none', 'None'), ('constituents', 'Constituents')] %}
+                            <button type="button" class="{{ toggle }} border-l px-1.5! @max-[340px]:px-1!"
+                                    @click="overlayMode = '{{ value }}'; selectedGroup = hoveredGroup = null"
+                                    :aria-pressed="overlayMode === '{{ value }}'"
+                                    {% if value == 'constituents' and not overlay %}disabled{% endif %}>{{ label }}</button>
+                            {% endfor %}
+                        </div>
+                        <div class="{{ group }}" role="group" aria-label="Coordinates" x-show="mode === '3D'">
+                            <span class="self-center px-2 font-normal @max-[310px]:hidden">Coordinates:</span>
+                            {% for coord in ['cluster','molecule'] %}
+                            <button type="button" class="{{ toggle }} border-l" aria-label="{{ coord|capitalize }} coordinates"
+                                    @click="chooseCoordinates('{{ coord }}')" :aria-pressed="coordinates === '{{ coord }}'"
+                                    {% if not blocks.values()|selectattr(coord)|list %}disabled{% endif %}>{{ coord|capitalize }}</button>
+                            {% endfor %}
+                        </div>
                     </div>
-                </template>
-                {% endfor %}
+                    {% if overlay %}
+                    <div x-show="cluster && overlayMode === 'constituents'" role="group" aria-label="Declared constituents"
+                         class="pointer-events-auto ml-auto flex flex-col items-end rounded bg-white/90 text-xs"
+                         @keydown.escape="selectedGroup = null">
+                        {% for part in views.constituents.molecules.constituents %}
+                        {% set i = loop.index0 %}
+                        <button type="button" class="inline-flex min-h-6 items-center gap-1 rounded px-1 hover:bg-gray-100 aria-pressed:ring-2"
+                                title="{{ part.common_name or part.text }}" :aria-pressed="selectedGroup === {{ i }}"
+                                @mouseenter="hoveredGroup = {{ i }}" @mouseleave="hoveredGroup = null"
+                                @click="selectedGroup = selectedGroup === {{ i }} ? null : {{ i }}; hoveredGroup = null">
+                            <span class="size-2.5 rounded-full" :style="{backgroundColor: color({{ i }})}"></span>
+                            {{ molecule_pill(part, interactive=false) }}
+                        </button>
+                        {% endfor %}
+                        {% if overlay.proximity %}
+                            {{ tooltip("Constituent atoms mapped by proximity.", "proximity-" ~ cluster_id, "proximity mapping", small=True, warning=True) }}
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
             </div>
         </div>
     </div>
@@ -69,14 +107,16 @@
             x-ref="showDiagram" @click="showDiagram = true; $nextTick(() => requestAnimationFrame(() => $refs.hideDiagram.focus()))">Show diagram</button>
     <script type="application/json" x-ref="availableModes">{{ modes|tojson }}</script>
 </td></tr>
-{% for basis, view in views.items() %}
-    {{ molecule_rows(view.molecules, basis) }}
-    <tr x-show="basis === '{{ basis }}'"><td class="p-1 pr-4">SMILES</td><td class="p-1"><code class="break-all">{{ view.smiles }}</code></td></tr>
+{% for basis in bases %}
+    {{ molecules(views[basis].molecules, ' (' ~ basis ~ ')' if distinct else '') }}
+{% endfor %}
+{% for basis in bases %}
+    <tr><td class="p-1 pr-4">SMILES{% if distinct %} ({{ basis }}){% endif %}</td><td class="p-1"><code class="break-all">{{ views[basis].smiles }}</code></td></tr>
 {% endfor %}
 </tbody>
 {% else %}
 <tbody>
     {% if raw %}<tr><td colspan="2"><div class="relative mx-auto aspect-square max-w-[400px]" x-data="coordinateCloud" data-xyz="{{ raw }}"></div></td></tr>{% endif %}
-    {% if declared.constituents %}{{ molecule_rows(declared) }}{% endif %}
+    {% if declared.constituents %}{{ molecules(declared) }}{% endif %}
 </tbody>
 {% endif %}
