@@ -18,6 +18,7 @@ import matplotlib
 import pandas as pd
 import sentry_sdk
 from apitofsim.api import ureg
+from apitofsim.plotting.spectrogram import basic_spectrogram, get_intensities
 from apitofsim.transmission import TRANSMISSION_MODELS
 from apitofsim.workflow import DatabasePaths
 from duckdb import ColumnExpression, ConstantExpression
@@ -173,12 +174,17 @@ def hypothetical_spectrogram(cluster_ids, masses, max_mass=None):
         (masses, 1),
         hv.Dimension("m/z", soft_range=(0, max_mass)),
         "Intensity",
-    ).opts(fig_inches=(6, 3), aspect=2)
-    matplotlib_fig = hv.render(spectrogram)
+    )
+    return spectrogram_svg(spectrogram, cluster_ids, hypothetical=True)
+
+
+def spectrogram_svg(spectrogram, cluster_ids, *, hypothetical=False):
+    matplotlib_fig = hv.render(spectrogram.opts(fig_inches=(6, 3), aspect=2))
     ax = matplotlib_fig.axes[0]
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
-    ax.set_yticks([])
+    if hypothetical:
+        ax.set_yticks([])
     f = BytesIO()
     matplotlib_fig.savefig(f, format="svg")
     f.seek(0)
@@ -297,7 +303,7 @@ def cluster_structure_fragment(request):
     )
 
 
-def pathways_context(form, cluster_id, *, submitted=False, details=True):
+def pathway_data(cluster_id, *, details=True, selected=None):
     db = get_connection()
     cluster_df = (
         db.clusters_query(parent=cluster_id)
@@ -308,6 +314,15 @@ def pathways_context(form, cluster_id, *, submitted=False, details=True):
         .fetchdf()
         .replace({pd.NA: None})
     )
+    pathways_relations = db.pathways_query(parent=cluster_id).fetchdf()
+    if selected is not None:
+        pathways_relations = pathways_relations[pathways_relations["id"].isin(selected)]
+        included = {
+            cluster_id,
+            *pathways_relations["product1_id"],
+            *pathways_relations["product2_id"],
+        }
+        cluster_df = cluster_df[cluster_df["id"].isin(included)]
     clusters = {}
     labels = cluster_displays(db.db, cluster_df["id"].tolist())
     for cluster in cluster_df.itertuples():
@@ -319,18 +334,7 @@ def pathways_context(form, cluster_id, *, submitted=False, details=True):
                 formula=atoms.get_chemical_formula(), symbols=str(atoms.symbols)
             )
         clusters[cluster["id"]] = cluster
-    pathways_relations = db.pathways_query(parent=cluster_id).fetchdf()
     pathways = []
-
-    submitted_entries = (
-        {entry.form.pathway.data: entry.form for entry in form.pathways}
-        if submitted
-        else {}
-    )
-    if not submitted:
-        # FieldList's placeholder is not a real pathway and must not be submitted.
-        while form.pathways.entries:
-            form.pathways.pop_entry()
     for pathway in pathways_relations.itertuples():
         cluster = clusters[pathway.cluster_id]
         product1 = clusters[pathway.product1_id]
@@ -341,42 +345,72 @@ def pathways_context(form, cluster_id, *, submitted=False, details=True):
             - cluster["electronic_energy"]
         )
 
-        entry = (
-            submitted_entries.get(pathway.id)
-            if submitted
-            else form.pathways.append_entry({"pathway": pathway.id}).form
-        )
-        if entry is None:
-            continue
         pathways.append(
             {
                 "cluster": (pathway.cluster_id, cluster["common_name"]),
                 "product1": (pathway.product1_id, product1["common_name"]),
                 "product2": (pathway.product2_id, product2["common_name"]),
                 "bonding_energy": bonding_energy,
-                "form": entry,
+                "id": pathway.id,
             }
         )
+
+    return clusters, pathways
+
+
+def pathways_context(form, cluster_id, *, submitted=False, details=True):
+    clusters, candidates = pathway_data(cluster_id, details=details)
+    pathways = []
+    submitted_entries = (
+        {entry.form.pathway.data: entry.form for entry in form.pathways}
+        if submitted
+        else {}
+    )
+    if not submitted:
+        # FieldList's placeholder is not a real pathway and must not be submitted.
+        while form.pathways.entries:
+            form.pathways.pop_entry()
+    for pathway in candidates:
+        pathway_id = pathway["id"]
+        entry = (
+            submitted_entries.get(pathway_id)
+            if submitted
+            else form.pathways.append_entry({"pathway": pathway_id}).form
+        )
+        if entry is None:
+            continue
+        pathway["form"] = entry
+        pathways.append(pathway)
 
     groups = group_pathways(pathways, clusters, submitted=submitted)
     plotted_clusters = {cluster_id}
     for pathway in pathways:
         if pathway["form"].enabled.data:
             plotted_clusters.update((pathway["product1"][0], pathway["product2"][0]))
-    plot_df = cluster_df[
-        cluster_df["id"].isin(plotted_clusters) & cluster_df["charge"].fillna(0).ne(0)
+    charged = [
+        cluster
+        for id, cluster in clusters.items()
+        if id in plotted_clusters and cluster["charge"]
     ]
     return dict(
-        pathways=pathways,
+        **pathway_panel(cluster_id, clusters, pathways),
         pathway_groups=groups,
-        clusters=clusters.values(),
-        cluster_labels={id: cluster["display"] for id, cluster in clusters.items()},
         mass_spectrogram=(
-            hypothetical_spectrogram(plot_df["id"], plot_df["atomic_mass"])
+            hypothetical_spectrogram(
+                [c["id"] for c in charged], [c["atomic_mass"] for c in charged]
+            )
             if details
             else None
         ),
+    )
+
+
+def pathway_panel(cluster_id, clusters, pathways):
+    return dict(
         primary_cluster=(cluster_id, clusters[cluster_id]["common_name"]),
+        clusters=clusters.values(),
+        cluster_labels={id: cluster["display"] for id, cluster in clusters.items()},
+        pathways=pathways,
     )
 
 
@@ -408,7 +442,6 @@ def group_pathways(pathways, clusters, *, submitted):
                 if composition(products[0][0]) == first_composition
                 else products[::-1]
             )
-            variant["id"] = variant["form"].pathway.data
         variants.sort(
             key=lambda variant: (
                 sum(
@@ -728,7 +761,6 @@ async def transmission(request):
 
 
 async def transmissioncalc(request):
-    from apitofsim.plotting.spectrogram import get_intensities
     from apitofsim.transmission import transform_intensity
 
     jobid = request.path_params.get("jobid")
@@ -798,6 +830,59 @@ async def transmissioncalc(request):
     )
 
 
+def pathway_results(db, result):
+    cluster_id = result["cluster"]
+    experiment = result["experiment"]
+    rows = db.db.execute(
+        """
+        SELECT r.n_escaped_total, f.pathway_id, f.count
+        FROM multi_pathway_experiment_result r
+        LEFT JOIN pathway_fragmentation f ON f.experiment_result_id = r.id
+        WHERE r.experiment_run_id = ? AND r.cluster_id = ?
+        """,
+        [experiment, cluster_id],
+    ).fetchall()
+    if not rows:
+        raise HTTPException(404)
+    survived = rows[0][0]
+    counts = {id: count for _, id, count in rows if id is not None}
+    clusters, pathways = pathway_data(cluster_id, selected=counts)
+    for pathway in pathways:
+        pathway["products"] = (pathway["product1"], pathway["product2"])
+        pathway["count"] = counts[pathway["id"]]
+
+    spectrum = get_intensities(
+        db,
+        experiment_id=experiment,
+        cluster_id=cluster_id,
+        is_single_pathway=False,
+        include_product_id=True,
+    )
+    spectrum = spectrum[
+        spectrum["product_id"].isin(id for id, c in clusters.items() if c["charge"])
+    ]
+    return dict(
+        **pathway_panel(cluster_id, clusters, pathways),
+        survived=survived,
+        total=survived + sum(counts.values()),
+        mass_spectrogram=spectrogram_svg(
+            basic_spectrogram(spectrum), spectrum["product_id"]
+        ),
+    )
+
+
+async def results_pathways(request):
+    try:
+        job = result_job(request.path_params["jobid"])
+        with open_result_db(database_path, job["result_db_path"]) as db:
+            context = pathway_results(db, job["result"])
+    except FileNotFoundError:
+        return redirect_to_jobs(request)
+    return render_template(
+        request, "settings/_render_pathways.html", readonly=True, **context
+    )
+
+
 async def spectrogram_plot(request):
     jobid = request.path_params["jobid"]
     try:
@@ -841,6 +926,7 @@ app = Starlette(
         Route("/analysis", analysis),
         Route("/analysis/cancel", cancel_analysis, methods=["POST"]),
         Route("/analysis/updates", update_analysis),
+        Route("/analysis/results/{jobid}/pathways", results_pathways),
         Route("/analysis/results/{jobid}/explorer", explorer_plot, name="explorer"),
         Route(
             "/analysis/results/{jobid}/configuration",
