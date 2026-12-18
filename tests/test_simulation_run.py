@@ -1,5 +1,6 @@
 import re
 
+import pytest
 from playwright.sync_api import expect
 
 REALIZATIONS = 5
@@ -159,8 +160,35 @@ def test_default_run_completes(page, server, tmp_path):
         )
         expect(page.get_by_role("alert")).to_contain_text("Partial results")
 
-    for tab in ("explorer", "spectrogram", "configuration"):
+    for tab in ("explorer", "pathways", "spectrogram", "configuration"):
         expect(page.locator(f'a[href="#{tab}"]')).to_be_visible()
+
+    page.click('a[href="#pathways"]')
+    panel = page.get_by_role("tabpanel", name="Pathways", exact=True)
+    expect(panel).to_contain_text(f"{REALIZATIONS} completed realisations")
+    expect(panel.locator("[data-pathway-id]")).to_have_count(1)
+    expect(panel.locator("input, select")).to_have_count(0)
+    plot = panel.locator("api-spectrogram")
+    expect(plot.locator(".bk-Canvas")).to_be_visible()
+    label = plot.locator("molecule-pill").first
+    label.hover()
+    page.wait_for_function(
+        "document.querySelector('api-spectrogram').activeCluster != null"
+    )
+    label.click()
+    assert plot.evaluate(
+        "el => el.selectedCluster === Alpine.$data(el).current_cluster"
+    )
+    page.set_viewport_size({"width": 390, "height": 844})
+    row = panel.locator("[data-pathway-id]")
+    energy = row.get_by_text("Fragmentation energy").bounding_box()
+    count = row.locator("strong").bounding_box()
+    assert energy["y"] == pytest.approx(count["y"], abs=2)
+    row.locator("button[aria-label^=Inspect]").last.click(position={"x": 2, "y": 2})
+    expect(panel.locator("#species-details-panel")).to_be_visible()
+    expect(panel.locator("#species-details-panel")).to_contain_text("Atomic mass")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.set_viewport_size({"width": 1280, "height": 720})
 
     page.click('a[href="#explorer"]')
     explorer = page.frame_locator('iframe[title="Explorer plot"]')
@@ -180,6 +208,9 @@ def test_default_run_completes(page, server, tmp_path):
     expect_content_sized_frame(page, "Spectrogram plot")
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.set_viewport_size({"width": 1280, "height": 720})
+
+    spectrogram.get_by_role("radio").first.check()
+    expect(spectrogram.locator("#transmissionadjusted .bk-Canvas")).to_be_visible()
 
     page.reload()
     expect(page.locator('a[href="#explorer"]')).to_be_visible()
@@ -276,6 +307,13 @@ def test_cancel_preserves_partial_results_and_history(page, server, tmp_path):
     expect(page.get_by_role("heading", name="Finished — stopped early")).to_be_visible()
     page.locator('a[href="#apitof"]').click()
     expect(page.locator("#status")).to_have_text("Simulation stopped early")
+    completed = int(page.locator("#iterations").inner_text().split("/")[0])
+    page.click('a[href="#pathways"]')
+    page.reload()
+    expect(page.get_by_role("tabpanel", name="Pathways")).to_contain_text(
+        f"{completed:,} completed realisations"
+    )
+    page.click('a[href="#apitof"]')
     page.get_by_role("button", name="Dismiss stopped early notice").click()
     expect(page.get_by_role("heading", name="Finished — stopped early")).to_be_hidden()
     expect(page.locator("#status")).to_be_visible()

@@ -1,4 +1,4 @@
-<div class="mx-auto w-max">{{ plot_script|safe }}</div>
+<div x-data class="overflow-x-auto">{% include "ui/_spectrogram.html" %}</div>
 <div
     id="transmissioncalc"
     hx-get="{{ url_for('transmissioncalc', jobid=jobid, model=model) }}"
