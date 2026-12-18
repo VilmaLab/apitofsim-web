@@ -159,8 +159,23 @@ def test_default_run_completes(page, server, tmp_path):
         )
         expect(page.get_by_role("alert")).to_contain_text("Partial results")
 
-    for tab in ("explorer", "spectrogram", "configuration"):
+    for tab in ("explorer", "pathways", "spectrogram", "configuration"):
         expect(page.locator(f'a[href="#{tab}"]')).to_be_visible()
+
+    page.click('a[href="#pathways"]')
+    panel = page.get_by_role("tabpanel", name="Pathways", exact=True)
+    expect(panel).to_contain_text(f"{REALIZATIONS} completed realisations")
+    expect(panel.locator("[data-pathway-id]")).to_have_count(1)
+    expect(panel.locator("input, select")).to_have_count(0)
+    expect(panel.locator("#mass-spectrogram svg")).to_be_visible()
+    page.set_viewport_size({"width": 390, "height": 844})
+    panel.locator("[data-pathway-id] button[aria-label^=Inspect]").last.click(
+        position={"x": 2, "y": 2}
+    )
+    expect(panel.locator("#species-details-panel")).to_be_visible()
+    expect(panel.locator("#species-details-panel")).to_contain_text("Atomic mass")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.set_viewport_size({"width": 1280, "height": 720})
 
     page.click('a[href="#explorer"]')
     explorer = page.frame_locator('iframe[title="Explorer plot"]')
@@ -276,6 +291,13 @@ def test_cancel_preserves_partial_results_and_history(page, server, tmp_path):
     expect(page.get_by_role("heading", name="Finished — stopped early")).to_be_visible()
     page.locator('a[href="#apitof"]').click()
     expect(page.locator("#status")).to_have_text("Simulation stopped early")
+    completed = int(page.locator("#iterations").inner_text().split("/")[0])
+    page.click('a[href="#pathways"]')
+    page.reload()
+    expect(page.get_by_role("tabpanel", name="Pathways")).to_contain_text(
+        f"{completed:,} completed realisations"
+    )
+    page.click('a[href="#apitof"]')
     page.get_by_role("button", name="Dismiss stopped early notice").click()
     expect(page.get_by_role("heading", name="Finished — stopped early")).to_be_hidden()
     expect(page.locator("#status")).to_be_visible()

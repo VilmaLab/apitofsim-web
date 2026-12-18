@@ -317,6 +317,7 @@ def test_retained_cancelled_results_reload_and_sse(client, history):
         assert "Finished — stopped early" in response.text
         assert 'data-tab="apitof" data-status="cancelled"' in response.text
         assert 'href="#explorer"' in response.text
+        assert 'href="#pathways"' in response.text
         assert 'href="#spectrogram"' in response.text
     assert "stopped early" in client.get("/jobs").text
 
@@ -333,6 +334,7 @@ def test_deleted_results_redirect_and_remain_in_history(client, history):
     for path in (
         "/analysis?jobid=done",
         "/analysis/results/done/explorer",
+        "/analysis/results/done/pathways",
         "/analysis/results/done/spectrogram",
         "/analysis/results/done/configuration",
         "/?from_job=done",
