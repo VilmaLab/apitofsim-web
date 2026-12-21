@@ -337,7 +337,7 @@ provides-extras = ["structures", "reflink", "plot", "notebooks"]
 [[package]]
 name = "apitofsim-resultviewer"
 version = "0.6.1"
-source = { git = "https://github.com/VilmaLab/apitofsim-resultviewer.git?rev=dbac6b9f266c9b75667d685af55dc407169ca794#dbac6b9f266c9b75667d685af55dc407169ca794" }
+source = { url = "https://github.com/VilmaLab/apitofsim-resultviewer/archive/refs/tags/v0.6.1.tar.gz" }
 dependencies = [
     { name = "apitofsim", version = "0.35.0", source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-macosx_12_0_arm64.whl" }, extra = ["plot"], marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
     { name = "apitofsim", version = "0.35.0", source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-manylinux_2_34_x86_64.whl" }, extra = ["plot"], marker = "sys_platform == 'linux'" },
@@ -355,6 +355,25 @@ dependencies = [
     { name = "starlette-htmx" },
     { name = "uvicorn", extra = ["standard"] },
     { name = "workingtitle", extra = ["bokeh"] },
+]
+sdist = { hash = "sha256:d3833994be2d642ecfee2bbe8bd5536dc5b892dc4e187e518d64aa45d8d53ff0" }
+
+[package.metadata]
+requires-dist = [
+    { name = "apitofsim", extras = ["plot"], specifier = "==0.35.0" },
+    { name = "bokeh", specifier = "==3.10" },
+    { name = "duckdb", specifier = ">=1.5.5" },
+    { name = "mplbed", specifier = ">=0.3.1" },
+    { name = "numba", specifier = ">=0.68.0" },
+    { name = "numpy", specifier = ">=2.0.0" },
+    { name = "panel", specifier = "==1.10.0a3" },
+    { name = "polars", specifier = ">=2.0.0" },
+    { name = "portalocker", extras = ["win32"], marker = "sys_platform == 'win32'", specifier = ">=4.4.2" },
+    { name = "pywebview", marker = "sys_platform != 'linux'", specifier = ">=6.2.1" },
+    { name = "starlette", specifier = ">=1.4.1" },
+    { name = "starlette-htmx", specifier = ">=0.1.1" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.52.1" },
+    { name = "workingtitle", extras = ["bokeh"] },
 ]
 
 [[package]]
@@ -2684,7 +2703,7 @@ requires-dist = [
     { name = "apitofsim", extras = ["plot", "structures"], marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-macosx_12_0_arm64.whl" },
     { name = "apitofsim", extras = ["plot", "structures"], marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-manylinux_2_34_x86_64.whl" },
     { name = "apitofsim", extras = ["plot", "structures"], marker = "platform_machine == 'AMD64' and sys_platform == 'win32'", url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-win_amd64.whl" },
-    { name = "apitofsim-resultviewer", git = "https://github.com/VilmaLab/apitofsim-resultviewer.git?rev=dbac6b9f266c9b75667d685af55dc407169ca794" },
+    { name = "apitofsim-resultviewer", url = "https://github.com/VilmaLab/apitofsim-resultviewer/archive/refs/tags/v0.6.1.tar.gz" },
     { name = "ase", specifier = ">=3.26.0" },
     { name = "duckdb", specifier = ">=1.5.0,<2" },
     { name = "jinja2", specifier = ">=3.1.6" },
