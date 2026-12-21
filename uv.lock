@@ -337,7 +337,7 @@ provides-extras = ["structures", "reflink", "plot", "notebooks"]
 [[package]]
 name = "apitofsim-resultviewer"
 version = "0.6.1"
-source = { url = "https://github.com/VilmaLab/apitofsim-resultviewer/archive/ae88958a0f34d49fe5b111b540f3eb5e286af8cc.tar.gz" }
+source = { url = "https://github.com/VilmaLab/apitofsim-resultviewer/archive/080a026eb4cf4bdd1312ad5e2d8ce8f286520bf0.tar.gz" }
 dependencies = [
     { name = "apitofsim", version = "0.35.0", source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-macosx_12_0_arm64.whl" }, extra = ["plot"], marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
     { name = "apitofsim", version = "0.35.0", source = { url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-manylinux_2_34_x86_64.whl" }, extra = ["plot"], marker = "sys_platform == 'linux'" },
@@ -356,7 +356,7 @@ dependencies = [
     { name = "uvicorn", extra = ["standard"] },
     { name = "workingtitle", extra = ["bokeh"] },
 ]
-sdist = { hash = "sha256:2130f7b52b520fce70ea7790a663d7cf415c4cae8d0b4f91b0a889f56c3af5b7" }
+sdist = { hash = "sha256:8e961d7f44068e3ccb43c6fbe88d30891b565637afd810f9171d804d1fccdd6d" }
 
 [package.metadata]
 requires-dist = [
@@ -2703,7 +2703,7 @@ requires-dist = [
     { name = "apitofsim", extras = ["plot", "structures"], marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-macosx_12_0_arm64.whl" },
     { name = "apitofsim", extras = ["plot", "structures"], marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-manylinux_2_34_x86_64.whl" },
     { name = "apitofsim", extras = ["plot", "structures"], marker = "platform_machine == 'AMD64' and sys_platform == 'win32'", url = "https://github.com/VilmaLab/apitofsim/releases/download/v0.35.0/apitofsim-0.35.0-cp312-abi3-win_amd64.whl" },
-    { name = "apitofsim-resultviewer", url = "https://github.com/VilmaLab/apitofsim-resultviewer/archive/ae88958a0f34d49fe5b111b540f3eb5e286af8cc.tar.gz" },
+    { name = "apitofsim-resultviewer", url = "https://github.com/VilmaLab/apitofsim-resultviewer/archive/080a026eb4cf4bdd1312ad5e2d8ce8f286520bf0.tar.gz" },
     { name = "ase", specifier = ">=3.26.0" },
     { name = "duckdb", specifier = ">=1.5.0,<2" },
     { name = "jinja2", specifier = ">=3.1.6" },

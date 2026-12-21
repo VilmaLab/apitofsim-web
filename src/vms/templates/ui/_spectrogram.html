@@ -1,9 +1,9 @@
 <api-spectrogram x-spectrogram class="block w-full min-w-0"
     {% if primary_cluster is defined %}
-        :active-cluster="active_cluster" :selected-cluster="current_cluster"
+        linked :active-cluster="active_cluster" :selected-cluster="current_cluster"
         @cluster-hover="active_cluster = $event.detail.clusterId"
         @cluster-leave="active_cluster = null"
-        @cluster-select="current_cluster = $event.detail.clusterId; active_view = 'details'; active_cluster = null"
+        @cluster-select="current_cluster = $event.detail.clusterId; if (!$event.detail.touch) active_view = 'details'"
     {% endif %}>
     <script type="application/json">{{ mass_spectrogram }}</script>
 </api-spectrogram>

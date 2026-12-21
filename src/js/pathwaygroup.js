@@ -11,14 +11,12 @@ export const pathways = (parent) => ({
     },
 
     updatePreview() {
-        const masses = JSON.parse(this.$root.dataset.masses);
+        const peaks = JSON.parse(this.$root.dataset.peaks);
         const ids = new Set([parent]);
         for (const input of this.$root.querySelectorAll('[data-products]:checked')) {
             for (const id of JSON.parse(input.dataset.products)) ids.add(id);
         }
-        this.$root.querySelector('api-spectrogram').peaks = Array.from(ids)
-            .filter(id => id in masses)
-            .map(clusterId => ({clusterId, mass: masses[clusterId], intensity: 1}));
+        this.$root.querySelector('api-spectrogram').peaks = Array.from(ids, id => peaks[id]).filter(Boolean);
     },
 });
 

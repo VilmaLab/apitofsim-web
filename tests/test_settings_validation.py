@@ -188,6 +188,10 @@ def test_recorded_pathways(cluster_db, page):
     peaks = page.evaluate(
         "Bokeh.documents[0].get_model_by_name('spectrogram_peaks').data"
     )
+    assert page.evaluate("""() => {
+        const plot = Bokeh.index.roots[0].model;
+        return [plot.sizing_mode, plot.height, plot.x_range.end, plot.y_range.end];
+    }""") == ["stretch_width", 300, 52.5, 1]
     intensity = dict(zip(peaks["cluster_id"], peaks["intensity"], strict=True))
     assert intensity[3] > 0
     assert intensity[1] == pytest.approx(3 * intensity[3])
@@ -548,6 +552,8 @@ def test_grouped_pathway_variants_keep_separate_form_records(page, form, cluster
     plot = page.locator("api-spectrogram")
     parent.hover(position={"x": 2, "y": 2})
     expect(plot).to_have_attribute("active-cluster", "1")
+    tip = plot.get_by_role("tooltip")
+    expect(tip.locator("molecule-pill").first).to_be_visible()
     parent.click(position={"x": 2, "y": 2})
     expect(spectrogram).to_have_attribute("aria-selected", "true")
     groups = page.locator("[data-pathway-group]")
@@ -569,6 +575,7 @@ def test_grouped_pathway_variants_keep_separate_form_records(page, form, cluster
     })""")
     canvas.hover(position=point)
     expect(plot).to_have_attribute("active-cluster", "3")
+    expect(tip).to_contain_text("NH₃")
     expect(ion.locator("..")).to_have_class(re.compile("ring-blue-400"))
     canvas.click(position=point)
     expect(plot).to_have_attribute("selected-cluster", "3")
