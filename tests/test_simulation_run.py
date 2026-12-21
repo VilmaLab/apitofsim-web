@@ -165,11 +165,18 @@ def test_default_run_completes(page, server, tmp_path):
 
     page.click('a[href="#pathways"]')
     panel = page.get_by_role("tabpanel", name="Pathways", exact=True)
-    expect(panel).to_contain_text(f"{REALIZATIONS} completed realisations")
+    expect(panel).to_contain_text(f"{REALIZATIONS} realisations")
     expect(panel.locator("[data-pathway-id]")).to_have_count(1)
     expect(panel.locator("input, select")).to_have_count(0)
     plot = panel.locator("api-spectrogram")
     expect(plot.locator(".bk-Canvas")).to_be_visible()
+    tools = plot.locator(".bk-ClickButton")
+    expect(tools).to_have_count(3)
+    assert tools.evaluate_all("buttons => buttons.map(button => button.title)") == [
+        "Fullscreen",
+        "Toggle markers for small peaks",
+        "Save",
+    ]
     expect(plot.locator("molecule-pill")).to_have_count(0)
     canvas = plot.locator(".bk-Canvas")
     point = plot.evaluate("""() => {
@@ -186,7 +193,7 @@ def test_default_run_completes(page, server, tmp_path):
     expect(plot).to_have_attribute(
         "selected-cluster", plot.get_attribute("active-cluster")
     )
-    panel.get_by_role("heading", name=re.compile("completed realisations")).hover()
+    panel.get_by_role("heading", name=re.compile("realisations")).hover()
     expect(plot.get_by_role("tooltip")).to_be_hidden()
     page.set_viewport_size({"width": 390, "height": 844})
     row = panel.locator("[data-pathway-id]")
@@ -321,7 +328,7 @@ def test_cancel_preserves_partial_results_and_history(page, server, tmp_path):
     page.click('a[href="#pathways"]')
     page.reload()
     expect(page.get_by_role("tabpanel", name="Pathways")).to_contain_text(
-        f"{completed:,} completed realisations"
+        f"{completed:,} realisations"
     )
     page.click('a[href="#apitof"]')
     page.get_by_role("button", name="Dismiss stopped early notice").click()
