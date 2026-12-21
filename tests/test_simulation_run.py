@@ -181,6 +181,7 @@ def test_default_run_completes(page, server, tmp_path):
     }""")
     canvas.hover(position=point)
     expect(plot.get_by_role("tooltip").locator("molecule-pill").first).to_be_visible()
+    expect(plot.locator(".peak-marker").first).to_be_visible()
     canvas.click(position=point)
     expect(plot).to_have_attribute(
         "selected-cluster", plot.get_attribute("active-cluster")
