@@ -575,6 +575,7 @@ def test_grouped_pathway_variants_keep_separate_form_records(page, form, cluster
     })""")
     canvas.hover(position=point)
     expect(plot).to_have_attribute("active-cluster", "3")
+    expect(plot.locator(".peak-marker")).to_have_count(2)
     expect(tip).to_contain_text("NH₃")
     expect(ion.locator("..")).to_have_class(re.compile("ring-blue-400"))
     canvas.click(position=point)
