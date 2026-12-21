@@ -170,15 +170,23 @@ def test_default_run_completes(page, server, tmp_path):
     expect(panel.locator("input, select")).to_have_count(0)
     plot = panel.locator("api-spectrogram")
     expect(plot.locator(".bk-Canvas")).to_be_visible()
-    label = plot.locator("molecule-pill").first
-    label.hover()
-    page.wait_for_function(
-        "document.querySelector('api-spectrogram').activeCluster != null"
+    expect(plot.locator("molecule-pill")).to_have_count(0)
+    canvas = plot.locator(".bk-Canvas")
+    point = plot.evaluate("""() => {
+        const view = Bokeh.index.roots[0];
+        const peaks = view.model.document.get_model_by_name("spectrogram_peaks").data;
+        const i = peaks.intensity.findIndex(value => value > 0);
+        return {x: view.frame.x_scale.compute(peaks.mass[i]),
+                y: view.frame.y_scale.compute(peaks.intensity[i] / 2)};
+    }""")
+    canvas.hover(position=point)
+    expect(plot.get_by_role("tooltip").locator("molecule-pill").first).to_be_visible()
+    canvas.click(position=point)
+    expect(plot).to_have_attribute(
+        "selected-cluster", plot.get_attribute("active-cluster")
     )
-    label.click()
-    assert plot.evaluate(
-        "el => el.selectedCluster === Alpine.$data(el).current_cluster"
-    )
+    panel.get_by_role("heading", name=re.compile("completed realisations")).hover()
+    expect(plot.get_by_role("tooltip")).to_be_hidden()
     page.set_viewport_size({"width": 390, "height": 844})
     row = panel.locator("[data-pathway-id]")
     energy = row.get_by_text("Fragmentation energy").bounding_box()
@@ -203,6 +211,7 @@ def test_default_run_completes(page, server, tmp_path):
     expect(spectrogram.locator(".bk-Canvas molecule-pill").first).to_be_visible(
         timeout=60_000
     )
+    expect(spectrogram.locator("api-spectrogram[linked]")).to_have_count(0)
     expect_content_sized_frame(page, "Spectrogram plot")
     page.set_viewport_size({"width": 390, "height": 844})
     expect_content_sized_frame(page, "Spectrogram plot")

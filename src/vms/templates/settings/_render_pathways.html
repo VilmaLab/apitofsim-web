@@ -130,7 +130,7 @@
         x-data="pathways({{ primary_cluster[0] }})"
         {% if not readonly %}
             x-init="updatePreview()" @pathway-change="updatePreview()"
-            data-masses='{{ charged_masses|tojson }}'
+            data-peaks='{{ preview_peaks|tojson }}'
         {% endif %}>
         <div class="order-2 min-w-0 lg:order-1 xl:col-start-2 xl:row-start-1{% if not readonly %} xl:w-fit xl:max-w-full xl:justify-self-center{% endif %}">
             {% if readonly %}

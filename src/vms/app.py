@@ -14,6 +14,7 @@ from uuid import uuid4
 
 import pandas as pd
 import sentry_sdk
+from apitofresview.cluster_labels import constituent_label
 from apitofresview.plotting.spectrogram import build_spectrogram, spectrogram_json
 from apitofresview.webapp import spectrum_figure
 from apitofsim.api import ureg
@@ -158,17 +159,35 @@ async def settings(request):
     )
 
 
-def hypothetical_spectrogram():
-    # The browser fills in the enabled products and updates them in place.
+def pathway_spectrogram(clusters, peaks=None):
     max_mass = (
         get_connection()
         .db.sql("SELECT max(atomic_mass) FROM cluster WHERE charge <> 0")
         .fetchone()[0]
     )
-    peaks = pd.DataFrame(
-        columns=["product_id", "atomic_mass", "intensity"], dtype=float
+    structures = {
+        id: constituent_label(
+            display_text(c["display"]), c["common_name"], c["display"]["constituents"]
+        )
+        for id, c in clusters.items()
+        if c["charge"] and c["display"]["constituents"]
+    }
+    planning = peaks is None
+    if planning:
+        # The browser fills in enabled products and updates them in place.
+        peaks = pd.DataFrame(
+            columns=["product_id", "atomic_mass", "intensity"], dtype=float
+        )
+    return spectrogram_json(
+        build_spectrogram(
+            peaks,
+            labels="hover",
+            structures=structures,
+            # Keep the heaviest peak inside the Bokeh hit area.
+            max_mass=max_mass * 1.05,
+            scale=None if planning else "sum",
+        )
     )
-    return spectrogram_json(build_spectrogram(peaks, labels=False, max_mass=max_mass))
 
 
 async def pathways_fragment(request):
@@ -338,10 +357,17 @@ def pathways_context(form, cluster_id, *, submitted=False, details=True):
     return dict(
         **pathway_panel(cluster_id, clusters, pathways),
         pathway_groups=groups,
-        charged_masses={
-            id: c["atomic_mass"] for id, c in clusters.items() if c["charge"]
+        preview_peaks={
+            id: dict(
+                clusterId=id,
+                mass=c["atomic_mass"],
+                intensity=1,
+                text=display_text(c["display"]),
+            )
+            for id, c in clusters.items()
+            if c["charge"]
         },
-        mass_spectrogram=hypothetical_spectrogram() if details else None,
+        mass_spectrogram=pathway_spectrogram(clusters) if details else None,
     )
 
 
@@ -656,8 +682,8 @@ async def explorer_plot(request):
     )
 
 
-def recorded_spectrogram(db, result, *, model=None, compact=False):
-    df = get_intensities(
+def recorded_peaks(db, result):
+    return get_intensities(
         db,
         experiment_id=result["experiment"],
         cluster_id=result["cluster"],
@@ -665,14 +691,12 @@ def recorded_spectrogram(db, result, *, model=None, compact=False):
         include_product_id=True,
         structure_names=True,
     )
+
+
+def recorded_spectrogram(db, result, *, model=None):
+    df = recorded_peaks(db, result)
     transform_intensity(df, model)
-    figure = spectrum_figure(db, df, labels=True, structure_names=True)
-    if compact:
-        # Label placement can increase the width to fit long molecule names.
-        figure.width = 330
-        figure.height = 230
-        figure.toolbar_location = "below"
-    return spectrogram_json(figure)
+    return spectrogram_json(spectrum_figure(db, df, labels=True, structure_names=True))
 
 
 async def transmission(request):
@@ -789,7 +813,7 @@ def pathway_results(db, result):
         **pathway_panel(cluster_id, clusters, pathways),
         survived=survived,
         total=survived + sum(counts.values()),
-        mass_spectrogram=recorded_spectrogram(db, result, compact=True),
+        mass_spectrogram=pathway_spectrogram(clusters, recorded_peaks(db, result)),
     )
 
 
