@@ -550,6 +550,12 @@ def test_grouped_pathway_variants_keep_separate_form_records(page, form, cluster
     expect(spectrogram).to_have_attribute("aria-selected", "true")
     parent = page.get_by_role("button", name=re.compile("^Inspect ")).first
     plot = page.locator("api-spectrogram")
+    tools = plot.locator(".bk-ClickButton")
+    expect(tools).to_have_count(2)
+    assert tools.evaluate_all("buttons => buttons.map(button => button.title)") == [
+        "Fullscreen",
+        "Save",
+    ]
     parent.hover(position={"x": 2, "y": 2})
     expect(plot).to_have_attribute("active-cluster", "1")
     tip = plot.get_by_role("tooltip")

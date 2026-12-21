@@ -182,6 +182,7 @@ def pathway_spectrogram(clusters, peaks=None):
         build_spectrogram(
             peaks,
             labels="hover",
+            marker_toggle=not planning,
             structures=structures,
             # Keep the heaviest peak inside the Bokeh hit area.
             max_mass=max_mass * 1.05,
