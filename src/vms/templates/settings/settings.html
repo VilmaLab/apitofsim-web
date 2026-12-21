@@ -63,7 +63,7 @@ document.addEventListener("click", () => {
             {% endcall %}
             <div id="default-tab-content" class="mx-auto max-w-full p-2 sm:p-6"
                  x-data="{ clusterSelected: {{ 'true' if form.cluster.data not in (none, 'None', '') else 'false' }} }"
-                 :class="current_tab == 'about' ? 'max-w-5xl' : (current_tab == 'fragmentationpathways' && clusterSelected ? 'w-full' : 'w-fit')">
+                 :class="current_tab == 'about' ? 'w-5xl' : (current_tab == 'fragmentationpathways' && clusterSelected ? 'w-full' : 'w-fit')">
                 {% if form_errors %}
                     <div x-data="{ dismissed: false }" x-show="!dismissed"
                          class="mb-4 flex w-full max-w-[min(42rem,calc(100vw-3rem))] items-start gap-4 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800" role="alert">
@@ -78,12 +78,12 @@ document.addEventListener("click", () => {
                     </div>
                 {% endif %}
                 {% call tab_content('about') %}
-                    <h1 class="flex items-center justify-center gap-2 p-8 text-center text-4xl font-bold">
+                    <h1 class="py-4 text-center text-3xl font-bold sm:py-8 sm:text-4xl">
                         APi-ToF MS Simulation
                     </h1>
-                    {# clip the 25px left / 23px right white padding baked into the webp (1600x800) #}
-                    <img class="pb-4 [clip-path:inset(0_1.4375%_0_1.5625%)]" src="{{ url_for('static', path='/img/equipment.png') }}">
-                    {% markdown %}
+                    {{ lightbox('img/equipment.png', 'w-full mx-auto p-4 max-w-md h-auto', 'block max-w-full') }}
+                    <article class="mx-auto max-w-3xl py-4 leading-relaxed sm:px-4 [&_ul]:space-y-2 [&_ul]:pl-6">
+                        {% markdown %}
 This site allows you to configure and run simulations of
 an Atmospheric Pressure Ionization Time-of-Flight Mass Spectrometer (APi-ToF MS).
 
@@ -100,7 +100,8 @@ The underlying tools are available on GitHub:
 A history of the simulator, which includes a bibliography with the original publications
 can be found on
 [the background section of the apitofsim documentation](https://vilmalab.github.io/apitofsim/background/).
-                    {% endmarkdown %}
+                        {% endmarkdown %}
+                    </article>
                 {% endcall %}
                 {% call tab_content('fragmentationpathways') %}
                     {{ uneditable_errors('fragmentationpathways') }}
