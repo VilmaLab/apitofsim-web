@@ -1,3 +1,16 @@
+{% set variant_names = {
+    "qh": "Quasi-harmonic correction",
+    "T248": "Low temperature conformer"
+} %}
+
+{% macro variant_label(code, interactive=true) -%}
+    {% if code in variant_names -%}
+        <molecule-pill common-name="{{ variant_names[code] }}"{% if not interactive %} mode="static"{% endif %}>{{ code }}</molecule-pill>
+    {%- else -%}
+        {{ code }}
+    {%- endif %}
+{%- endmacro %}
+
 {% macro molecule_pill(part, interactive=true, filter=false) -%}
     <molecule-pill charge="{{ part.charge }}" count="{{ part.count }}" {% if part.common_name %}common-name="{{ part.common_name }}"{% endif %}
         {% if filter %}mode="filter" data-formula="{{ part.text }}"
@@ -14,7 +27,9 @@
               aria-label="{{ label.text }}{% if metadata and extra %} ({{ extra }}){% endif %}">
             {% for part in label.constituents %}{{ molecule_pill(part, interactive) }}{% endfor %}
             {% if metadata and extra %}
-                <span class="px-1 text-xs font-normal text-gray-600">{{ extra }}</span>
+                <span class="px-1 text-xs font-normal text-gray-600">
+                    {{ [variant_label(label.variant, interactive) if label.variant else '', label.record]|select|join(' · ') }}
+                </span>
             {% endif %}
         </span>
     {% else %}

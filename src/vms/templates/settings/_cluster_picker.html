@@ -1,4 +1,4 @@
-{% from "ui/_cluster_label.html" import cluster_label, molecule_pill %}
+{% from "ui/_cluster_label.html" import cluster_label, molecule_pill, variant_label, variant_names %}
 {% from "ui/_tooltip.html" import tooltip %}
 
 {% macro count_range(key, label, bounds) %}
@@ -54,7 +54,7 @@
     {% set bounds = {'pathways': [counts|min|default(0), counts|max|default(0)],
                      'size': [sizes|min|default(0), sizes|max|default(0)]} %}
     <div class="flex w-full min-w-0 max-w-2xl flex-col items-center gap-2 sm:flex-row sm:gap-4"
-         x-data="clusterPicker({{ bounds|tojson|forceescape }})">
+         x-data="clusterPicker({{ bounds|tojson|forceescape }}, {{ variant_names|tojson|forceescape }})">
 {% endif %}
     <div class="flex shrink-0 items-center gap-1">
         {% if cluster_options is defined %}
@@ -130,7 +130,7 @@
                         <select id="cluster-variant" x-model="variant" class="mt-1 w-full rounded-md border border-gray-300 bg-white p-1.5">
                             <option value="">All variants</option>
                             <template x-for="option in availableVariants" :key="option">
-                                <option :value="option" x-text="option === 'none' ? 'None' : option"></option>
+                                <option :value="option" x-text="option === 'none' ? 'Standard' : variantNames[option] ?? option"></option>
                             </template>
                         </select>
                         {{ count_range('pathways', 'Number of pathways', bounds.pathways) }}
@@ -163,7 +163,7 @@
                                     :class="{ 'bg-blue-50': selected === $el.dataset.clusterOption }"
                                     x-show="matchingIds.includes($el.dataset.clusterOption)">
                                     <td class="px-1.5 py-2 sm:px-2">{{ cluster_label(option, metadata=false) }}</td>
-                                    <td class="px-1.5 py-2 text-xs sm:px-2 sm:text-sm">{{ option.variant or '—' }}{% if option.record %} · {{ option.record }}{% endif %}</td>
+                                    <td class="px-1.5 py-2 text-xs sm:px-2 sm:text-sm">{{ variant_label(option.variant or '—') }}{% if option.record %} · {{ option.record }}{% endif %}</td>
                                     <td class="px-1.5 py-2 text-xs whitespace-nowrap sm:px-2 sm:text-sm">
                                         <button type="button"
                                                 :aria-current="selected === $el.closest('tr').dataset.clusterOption ? 'true' : null"
