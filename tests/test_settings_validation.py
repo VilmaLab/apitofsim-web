@@ -279,6 +279,7 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
         }
         for id, name, attrs in form.cluster.choices[1:]
     }
+    options[3]["variant"] = "T248"
     for option in options.values():
         option["molecule_count"] = sum(part["count"] for part in option["constituents"])
     molecules = {
@@ -362,11 +363,25 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
     expect(molecule_name).to_be_hidden()
     expect(dialog.locator("[data-cluster-option]:visible")).to_have_count(2)
     charge = dialog.get_by_label("Charge", exact=True)
+    variant = dialog.get_by_label("Variant", exact=True)
+    expect(variant.locator("option")).to_have_text(
+        [
+            "All variants",
+            "Standard",
+            "Low temperature conformer",
+            "Quasi-harmonic correction",
+        ]
+    )
+    variant.select_option(label="Low temperature conformer")
+    expect(variant).to_have_value("T248")
     charge.select_option(label="Positive")
     expect(rows).to_have_count(1)
     expect(bisulfate).to_be_hidden()
     expect(ammonia).to_be_hidden()
-    variant = dialog.get_by_label("Variant", exact=True)
+    rows.get_by_role("button", name="T248").focus()
+    expect(
+        rows.get_by_role("tooltip", name="Low temperature conformer")
+    ).to_be_visible()
     expect(variant.locator('option[value="qh"]')).to_have_count(0)
     charge.select_option(label="Negative")
     source = dialog.get_by_label("Source", exact=True)
@@ -377,7 +392,10 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
     source.select_option(label="Besel 2020")
     bisulfate.click()
     ammonia.click()
-    variant.select_option(label="qh")
+    expect(variant.locator("option")).to_have_text(
+        ["All variants", "Standard", "Quasi-harmonic correction"]
+    )
+    variant.select_option(label="Quasi-harmonic correction")
     pathways_range = dialog.locator("rc-range-slider#cluster-pathways")
     expect(pathways_range.get_by_role("slider")).to_have_count(2)
     minimum_pathways = pathways_range.get_by_role(
@@ -399,6 +417,10 @@ def test_cluster_picker_filters_by_every_molecule_and_selects_the_matching_varia
     result = dialog.locator("[data-cluster-option]:visible")
     expect(result).to_have_count(1)
     expect(empty_results).to_be_hidden()
+    result.get_by_role("button", name="qh", exact=True).hover()
+    expect(
+        result.get_by_role("tooltip", name="Quasi-harmonic correction")
+    ).to_be_visible()
     pill = result.get_by_role("button", name="HSO₄⁻", exact=True)
     pill.hover()
     expect(result.get_by_role("tooltip", name="bisulfate")).to_be_visible()
@@ -546,6 +568,10 @@ def test_grouped_pathway_variants_keep_separate_form_records(
         ion.select_option(label="qh")
     expect(neutral.locator("option:checked")).to_have_text("Without symmetry")
     expect(ion).to_have_value("15")
+    group.get_by_role("button", name="qh", exact=True).hover()
+    expect(
+        group.get_by_role("tooltip", name="Quasi-harmonic correction")
+    ).to_be_visible()
     expect(page.locator("#spectrogram-line-cluster-7")).to_have_count(1)
     assert enabled_ids[-1] == {11, 15}
     with page.expect_response("**/fragments/hypothetical-spectrogram?*"):

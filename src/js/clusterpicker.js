@@ -4,7 +4,8 @@ function normalize(text) {
 
 const labelOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-export default (bounds) => ({
+export default (bounds, variantNames) => ({
+    variantNames,
     enhanced: false,
     selected: '',
     error: '',
@@ -37,7 +38,10 @@ export default (bounds) => ({
             && (!this.source || this.source === option.source)
         );
         const molecules = [...new Set(available.flatMap(option => option.molecules.split(' ')))];
-        const variants = [...new Set(available.map(option => option.variant))].sort();
+        const variants = [...new Set(available.map(option => option.variant))].sort((a, b) =>
+            Number(b === 'none') - Number(a === 'none')
+            || labelOrder.compare(variantNames[a] ?? a, variantNames[b] ?? b)
+        );
         const selectedMolecules = this.molecules.filter(molecule => molecules.includes(molecule));
         if (selectedMolecules.length !== this.molecules.length) this.molecules = selectedMolecules;
         if (this.variant && !variants.includes(this.variant)) this.variant = '';
