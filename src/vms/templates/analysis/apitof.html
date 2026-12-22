@@ -1,6 +1,6 @@
-<dl class="mx-auto mt-4 grid max-w-sm grid-cols-2 gap-y-3 tabular-nums"
+<dl class="mx-auto mt-4 grid max-w-sm grid-cols-2 gap-y-3 md:max-w-2xl md:grid-cols-4 tabular-nums"
     x-init="fraction = {{ iterations }} / {{ realizations }}">
-    <div class="col-span-2">
+    <div class="col-span-2 md:col-span-1 md:only:col-span-full">
         <dt class="text-sm text-gray-600">Iterations</dt>
         <dd id="iterations" class="font-semibold">{{ iterations }}/{{ realizations }}</dd>
     </div>
@@ -13,7 +13,7 @@
             <dt class="text-sm text-gray-600">Survived</dt>
             <dd class="font-semibold">{{ survived }}</dd>
         </div>
-        <div class="col-span-2">
+        <div class="col-span-2 md:col-span-1">
             <dt class="text-sm text-gray-600">Survival ratio</dt>
             <dd class="font-semibold">{{ ratio|round(3) }}</dd>
         </div>
