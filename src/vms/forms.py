@@ -289,23 +289,21 @@ def get_histogram_precision_choices():
         if dos_width == rate_width
     )
 
-    NAMES = ["superfine (slow)", "fine", "coarse (fast)"]
-    # Databases built from a reduced dataset (such as the test database) can have
-    # a different number of histogram configurations, in which case the only
-    # meaningful label is the bin width.
-    names = (
-        NAMES
-        if len(histograms) == len(NAMES) == len({width for width, _, _ in histograms})
-        else [""] * len(histograms)
-    )
-    choices = [
+    widths = sorted({width for width, _, _ in histograms})
+    names = {}
+    if len(widths) >= 2:
+        names[widths[0]] = "fine (slow)" if len(widths) == 2 else "superfine (slow)"
+        names[widths[-1]] = "coarse (fast)"
+        for width in widths[1:-1]:
+            names[width] = "fine" if width == widths[1] else "medium"
+
+    return [
         (
             f"{dos_id},{rate_id}",
-            f"{name} [bin width = {width:.1f} K]".strip(),
+            f"{names.get(width, '')} [bin width = {width:.1f} K]".strip(),
         )
-        for name, (width, dos_id, rate_id) in zip(names, histograms, strict=True)
+        for width, dos_id, rate_id in histograms
     ]
-    return choices
 
 
 def get_default_histogram_precision():
