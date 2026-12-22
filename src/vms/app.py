@@ -192,7 +192,6 @@ def pathway_spectrogram(clusters, peaks=None):
     if planning:
         # Preview peaks show possible products without a quantitative intensity scale.
         plot.yaxis.ticker = []
-        plot.yaxis.axis_line_color = None
         plot.ygrid.visible = False
     return spectrogram_json(plot)
 

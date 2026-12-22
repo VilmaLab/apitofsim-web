@@ -543,8 +543,8 @@ def test_grouped_pathway_variants_keep_separate_form_records(page, form, cluster
 
     assert page.evaluate("""() => {
         const axis = initialPlot.model.left[0];
-        return [axis.axis_label, axis.axis_line_color, axis.ticker.ticks];
-    }""") == ["Intensity", None, []]
+        return [axis.axis_label, axis.axis_line_color !== null, axis.ticker.ticks];
+    }""") == ["Intensity", True, []]
 
     def expect_preview(ids):
         page.wait_for_function(
