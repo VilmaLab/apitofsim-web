@@ -185,8 +185,8 @@ def test_switch_coordinates_and_bonds(page, test_db):
     table = page.get_by_role("table")
 
     def check_rows():
-        cells = table.locator("tr:visible > td:first-child")
-        assert cells.all_text_contents()[1:6] == [
+        cells = table.locator("tr:visible > td:first-child:not([colspan])")
+        assert cells.all_text_contents()[:5] == [
             "Molecules (geometry)",
             "Molecules (constituents)",
             "SMILES (geometry)",
@@ -240,6 +240,13 @@ def test_switch_coordinates_and_bonds(page, test_db):
     check_rows()
     show = page.get_by_role("button", name="Show diagram")
     expect(show).to_be_focused()
+    for width in (viewport["width"], 320):
+        page.set_viewport_size({"width": width, "height": viewport["height"]})
+        title_box = heading.bounding_box()
+        button_box = show.bounding_box()
+        assert button_box["y"] == title_box["y"]
+        assert button_box["x"] >= title_box["x"] + title_box["width"]
+        assert button_box["x"] + button_box["width"] == width
     show.click()
     expect(page.get_by_role("button", name="Hide diagram")).to_be_focused()
 
