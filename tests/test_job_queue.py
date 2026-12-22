@@ -387,7 +387,7 @@ async def test_cancel_running_waits_for_exit_and_drains(scheduler, stage):
         assert not scheduler.controls[0].requested.remote("second")
         assert not scheduler.killed
         assert (
-            f'data-tab="{stage}" data-status="cancelled"'
+            'data-tab="simulation" data-status="cancelled"'
             in first["last_update"][b"tabs"]
         )
         assert ('href="#explorer"' in first["last_update"][b"tabs"]) == (

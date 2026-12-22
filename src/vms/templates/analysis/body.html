@@ -1,13 +1,15 @@
 {% from "ui/_lightbox.html" import lightbox with context %}
-{% from "ui/_tabs.html" import tab_container, tab_list, tab, tab_content_sse %}
+{% from "ui/_tabs.html" import tab_list %}
 {% from "ui/_cluster_label.html" import cluster_label as render_cluster %}
 
 <div
     class="tab-page"
     :data-controls-open="String(controls_open)"
     :class="current_tab == 'explorer' && results_ready ? 'explorer-view h-[calc(100dvh-5.5rem)] roomy:h-[calc(100dvh-7rem)] flex flex-col' : ''"
-    x-data="{ current_tab: 'queue', controls_open: false, log_open: false, results_ready: {{ 'true' if completed else 'false' }}, job_status: '{{ job_status }}', stopped_early: {{ 'true' if info.get('cancelled_stage') else 'false' }}, cancelling: {{ 'true' if info.get('cancel_requested') else 'false' }} }"
-    x-init="current_tab = window.location.hash?.replace('#', '') || '{{ 'spectrogram' if completed and info.get('restored') else 'queue' }}'; $watch('current_tab', () => controls_open = false)"
+    x-data="{ ...simulationProgress(), current_tab: 'simulation', controls_open: false, log_open: false, results_ready: {{ 'true' if completed else 'false' }}, job_status: '{{ job_status }}', stopped_early: {{ 'true' if info.get('cancelled_stage') else 'false' }}, cancelling: {{ 'true' if info.get('cancel_requested') else 'false' }} }"
+    x-init="if (results_ready) current_tab = ['#simulation', '#explorer', '#pathways', '#spectrogram', '#configuration'].includes(location.hash) ? location.hash.slice(1) : '{{ 'spectrogram' if info.get('restored') else 'simulation' }}';
+            $watch('current_tab', () => { controls_open = false; follow() });
+            $watch('job_status', () => follow())"
     @keydown.escape="controls_open = false; if ($refs.explorerToggle.getClientRects().length) $refs.explorerToggle.focus()"
 >
     <button type="button" x-ref="explorerToggle" x-data="draggableToggle" class="explorer-toggle cursor-grab active:cursor-grabbing bg-gray-50 rounded-lg p-3 shadow touch-none select-none"
@@ -28,20 +30,7 @@
         {% endcall %}
     </div>
     <div id="default-tab-content" class="w-full mx-auto" :class="current_tab == 'explorer' ? 'max-w-none flex-1 min-h-0 p-1 roomy:p-4' : current_tab == 'pathways' ? 'p-2 roomy:p-6' : 'max-w-5xl p-2 roomy:p-6'">
-        {% call tab_content_sse('queue') %}
-            {% include "analysis/queue.html" %}
-        {% endcall %}
-        {% call tab_content_sse('skimmer') %}
-            {# {{ skimmer|safe }} #}
-        {% endcall %}
-        <div x-show="current_tab == 'apitof'" name="apitof" class="p-2 roomy:p-4 rounded-lg bg-gray-50" role="tabpanel">
-            {% if cluster_label %}<p class="mx-4 mt-4 text-xl font-semibold">{{ render_cluster(cluster_label) }}</p>{% endif %}
-            <div sse-swap="apitof"></div>
-            <div class="m-4">
-                <a class="px-4 py-3 bg-gray-50 hover:text-gray-900 hover:bg-gray-100 inline-block my-2" @click="log_open = !log_open" href="#">Toggle log</a>
-                <pre class="m-2 overflow-x-auto rounded-lg border border-gray-200 bg-white p-4" x-show="log_open" sse-swap="apitoflog"></pre>
-            </div>
-        </div>
+        {% include "analysis/simulation.html" %}
         <div x-show="results_ready && current_tab == 'explorer'" name="explorer" class="h-full p-1 roomy:p-4 rounded-lg bg-gray-50" role="tabpanel">
             <template x-if="results_ready && current_tab == 'explorer'">
                 <iframe title="Explorer plot" src="/analysis/results/{{ jobid }}/explorer" class="block h-full min-h-0 w-full border-0" allow="fullscreen" allowfullscreen></iframe>

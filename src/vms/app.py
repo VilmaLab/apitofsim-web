@@ -124,7 +124,9 @@ async def settings(request):
             ),
         }
         await request.app.state.job_sender.send((job_id.hex, status[job_id.hex]))
-        return RedirectResponse(f"/analysis?jobid={job_id.hex}#queue", status_code=303)
+        return RedirectResponse(
+            f"/analysis?jobid={job_id.hex}#simulation", status_code=303
+        )
     context = {"primary_cluster": None}
     if (
         (request.method == "POST" or source is not None)

@@ -1,21 +1,9 @@
-{% from "ui/_spinner.html" import spinner %}
-
-<div class="m-4 text-center">
-    <h1 class="text-2xl my-8">
-        Skimmer simulation
-    </h1>
-    <p class="my-4">
-        This simulation uses quasi-one-dimensional isentropic nozzle flow.
-    </p>
-    <svg-focus class="w-56 shrink-0" diagram="#diagram" region="#region-skimmer" padding="60" title="Skimmer geometry"></svg-focus>
-    {% if skimmer == 'loading' %}
-        <div class="my-4">
-            {{ spinner('mx-auto') }}
-        </div>
-        <p class="italic text-lg">Loading...</p>
-    {% else %}
-        <p class="italic my-6 text-lg">
-            {{ skimmer }}
-        </p>
-    {% endif %}
-</div>
+{% if skimmer and skimmer != 'loading' %}
+    <p class="text-lg">{{ skimmer }}</p>
+{% else %}
+    <p class="text-lg" x-text="active && latest == 1 ? 'Simulating skimmer…' : 'Skimmer simulation'"></p>
+{% endif %}
+<template x-if="stage == 1">
+    <svg-focus class="mx-auto my-3 block w-48 max-w-full" diagram="#diagram" region="#region-skimmer" padding="60" title="Skimmer geometry"></svg-focus>
+</template>
+<p class="text-sm text-gray-600">This simulation uses quasi-one-dimensional isentropic nozzle flow.</p>

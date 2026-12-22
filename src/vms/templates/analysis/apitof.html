@@ -1,7 +1,21 @@
-<div class="m-4">
-    <h1 id="status" class="text-4xl my-4" x-show="job_status != 'failed' && job_status != 'incomplete'" x-text="job_status == 'done' ? (stopped_early ? 'Simulation stopped early' : 'Simulation finished') : job_status == 'cancelled' ? 'Simulation cancelled' : 'Running simulation...'">Running simulation...</h1>
-    <p class="text-2xl my-2">Iterations: <span id="iterations">{{ iterations }}/{{ realizations }}</span></p>
-    <p class="text-2xl my-2">Fragmented: {{ fragmented }}</p>
-    <p class="text-2xl my-2">Survived: {{ survived }}</p>
-    <p class="text-2xl my-2">Survival Ratio: {{ ratio|round(3) }}</p>
-</div>
+<dl class="mx-auto mt-4 grid max-w-sm grid-cols-2 gap-y-3 tabular-nums"
+    x-init="fraction = {{ iterations }} / {{ realizations }}">
+    <div class="col-span-2">
+        <dt class="text-sm text-gray-600">Iterations</dt>
+        <dd id="iterations" class="font-semibold">{{ iterations }}/{{ realizations }}</dd>
+    </div>
+    {% if fragmented is not none %}
+        <div>
+            <dt class="text-sm text-gray-600">Fragmented</dt>
+            <dd class="font-semibold">{{ fragmented }}</dd>
+        </div>
+        <div>
+            <dt class="text-sm text-gray-600">Survived</dt>
+            <dd class="font-semibold">{{ survived }}</dd>
+        </div>
+        <div class="col-span-2">
+            <dt class="text-sm text-gray-600">Survival ratio</dt>
+            <dd class="font-semibold">{{ ratio|round(3) }}</dd>
+        </div>
+    {% endif %}
+</dl>

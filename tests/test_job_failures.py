@@ -358,7 +358,7 @@ def test_failure_visible_in_browser(page, job, outcome, tmp_path):
     alert = page.get_by_role("alert")
     expect(alert).to_be_visible()
     expect(alert).to_contain_text(failure["message"])
-    expect(page.locator('li[data-tab="apitof"]')).to_have_attribute(
+    expect(page.locator('li[data-tab="simulation"]')).to_have_attribute(
         "data-status", outcome
     )
     expect(page.locator("#status")).to_be_hidden()

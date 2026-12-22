@@ -41,12 +41,6 @@
     </div>
 {% endmacro %}
 
-{% macro tab_content_sse(name) %}
-    <div x-show="current_tab == '{{ name }}'" name="{{ name }}" class="p-4 rounded-lg bg-gray-50" role="tabpanel" sse-swap="{{ name }}">
-        {{ caller() }}
-    </div>
-{% endmacro %}
-
 {% macro progress_tab(name, status, label) -%}
     <li role="tab" data-tab="{{ name }}" data-status="{{ status }}" aria-label="{{ label }}{% if status == 'pending' %} (pending){% endif %}" {% if status != "pending" %}:aria-selected="current_tab == '{{ name }}'"{% else %}aria-disabled="true"{% endif %}>
         {% if status == "pending" %}

@@ -36,8 +36,8 @@ def analysis_page(page):
         else:
             route.fulfill(body=html, content_type="text/html")
 
-    page.route("http://layout.test/**", serve)
-    page.goto("http://layout.test/#explorer")
+    page.route("https://layout.test/**", serve)
+    page.goto("https://layout.test/#explorer")
     expect(page.locator('iframe[title="Explorer plot"]')).to_be_visible()
     return page
 
@@ -75,7 +75,7 @@ def test_mobile_explorer_overlays(analysis_page):
         assert page.evaluate("document.documentElement.scrollHeight <= innerHeight")
         toggle.click()
         expect(toggle).to_have_attribute("aria-expanded", "true")
-        expect(page.get_by_role("link", name="Queue", exact=True)).to_be_visible()
+        expect(page.get_by_role("link", name="Simulation", exact=True)).to_be_visible()
         expect(
             page.get_by_role("link", name="New experiment", exact=True)
         ).to_be_visible()
@@ -94,7 +94,7 @@ def test_mobile_explorer_overlays(analysis_page):
     expect(page.locator("#menu-panel")).to_be_hidden()
     expect(toggle).to_be_focused()
     toggle.click()
-    page.get_by_role("link", name="Queue", exact=True).click()
+    page.get_by_role("link", name="Simulation", exact=True).click()
     expect(toggle).to_be_hidden()
     expect(page.locator(".top-tabs")).to_be_visible()
 
@@ -133,7 +133,7 @@ def test_explorer_toggle_drag_does_not_toggle_controls(analysis_page):
 def test_actions_collapse_only_when_labels_do_not_fit(analysis_page):
     page = analysis_page
     page.set_viewport_size({"width": 1280, "height": 720})
-    page.get_by_role("link", name="Queue", exact=True).click()
+    page.get_by_role("link", name="Simulation", exact=True).click()
     row = page.locator(".page-action")
     labels = row.locator(".action-label")
     for width, icons in ((390, "false"), (320, "true"), (390, "false")):
@@ -154,9 +154,91 @@ def test_actions_collapse_only_when_labels_do_not_fit(analysis_page):
     expect(row).to_have_attribute("data-icons", "true")
     labels.first.evaluate("el => el.textContent = 'New experiment'")
     expect(row).to_have_attribute("data-icons", "false")
-    page.locator('div[name="queue"]').evaluate("el => el.style.height = '1600px'")
+    page.locator('div[name="simulation"]').evaluate("el => el.style.height = '1600px'")
     page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
-    assert page.locator('div[name="queue"]').evaluate(
+    assert page.locator('div[name="simulation"]').evaluate(
         "el => el.getBoundingClientRect().bottom <= "
         "document.querySelector('.page-action').getBoundingClientRect().top"
     )
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_simulation_progress_and_peeking(analysis_page, width, tmp_path):
+    page = analysis_page
+    page.get_by_role("link", name="Simulation", exact=True).click()
+    page.set_viewport_size({"width": width, "height": 844})
+    page.emulate_media(reduced_motion="reduce")
+    page.clock.install()
+    bar = page.get_by_role("progressbar")
+    previous = page.get_by_role("button", name="Previous stage")
+    following = page.get_by_role("button", name="Next stage")
+    heading = page.locator('[name="simulation"] h1')
+    env = Environment(loader=FileSystemLoader(ROOT / "src/vms/templates"))
+
+    def update(name, **context):
+        html = env.get_template(f"analysis/{name}.html").render(**context)
+        page.locator(f'[sse-swap="{name}"]').evaluate(
+            "(el, html) => el.innerHTML = html", html
+        )
+
+    def advance(queue, skimmer, apitof):
+        update("tabs", statuses=dict(queue=queue, skimmer=skimmer, apitof=apitof))
+
+    def counts(n):
+        update(
+            "apitof",
+            iterations=n,
+            realizations=10000,
+            fragmented=n // 2,
+            survived=n // 2,
+            ratio=0.5,
+        )
+
+    update("state", info={"status": "running"})
+    advance("processing", "pending", "pending")
+    expect(bar).to_have_attribute("aria-valuenow", "0")
+    expect(previous).to_be_disabled()
+    expect(following).to_be_disabled()
+    bounds = bar.bounding_box()
+    advance("done", "processing", "pending")
+    expect(bar).to_have_attribute("aria-valuenow", "10")
+    expect(heading).to_have_text("Skimmer")
+    previous.click()
+    advance("done", "done", "processing")
+    counts(2)
+    expect(heading).to_have_text("APi-ToF MS")
+    expect(bar).to_have_attribute("aria-valuenow", "20")
+    labels = page.locator('[name="simulation"] dt')
+    expect(labels.first).to_be_visible()
+    positions = [label.bounding_box() for label in labels.all()]
+    assert positions[1]["y"] == positions[2]["y"]
+    assert positions[1]["x"] < positions[2]["x"]
+    counts(5000)
+    expect(bar).to_have_attribute("aria-valuenow", "60")
+    assert [label.bounding_box() for label in labels.all()] == positions
+    assert bar.bounding_box() == bounds
+    page.screenshot(path=tmp_path / f"simulation-{width}.png")
+    previous.click()
+    expect(heading).to_have_text("Skimmer")
+    expect(bar).to_have_attribute("aria-valuenow", "60")
+    assert bar.bounding_box() == bounds
+    page.clock.fast_forward(5100)
+    expect(heading).to_have_text("APi-ToF MS")
+    update(
+        "tabs",
+        statuses=dict.fromkeys(("queue", "skimmer", "apitof"), "done"),
+        completed=True,
+    )
+    counts(10000)
+    update("state", info={"status": "done", "result": {}})
+    expect(bar).to_have_attribute("aria-valuenow", "100")
+    previous.click()
+    previous.click()
+    page.clock.fast_forward(5100)
+    expect(heading).to_have_text("Queue")
+    following.click()
+    expect(heading).to_have_text("Skimmer")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_role("link", name="Spectrogram", exact=True).click()
+    page.get_by_role("link", name="Simulation", exact=True).click()
+    expect(heading).to_have_text("APi-ToF MS")
