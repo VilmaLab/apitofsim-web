@@ -148,11 +148,11 @@ def test_default_run_completes(page, server, tmp_path):
     expect(page.locator('a[href="#explorer"]')).to_have_count(0)
     expect(page.locator('a[href="#spectrogram"]')).to_have_count(0)
 
-    expect(page.locator('li[data-tab="apitof"]')).to_have_attribute(
+    expect(page.locator('li[data-tab="simulation"]')).to_have_attribute(
         "data-status", re.compile(r"^(done|incomplete)$"), timeout=RUN_TIMEOUT
     )
     if (
-        page.locator('li[data-tab="apitof"]').get_attribute("data-status")
+        page.locator('li[data-tab="simulation"]').get_attribute("data-status")
         == "incomplete"
     ):
         expect(page.get_by_role("alert")).to_contain_text(
@@ -241,13 +241,14 @@ def test_default_run_completes(page, server, tmp_path):
     ).not_to_have_count(0, timeout=60_000)
     assert page.request.get(f"{server}/analysis/plots/not-a-job/explorer").status == 404
 
-    page.click('a[href="#apitof"]')
+    page.click('a[href="#simulation"]')
     expect(page.locator("#iterations")).to_have_text(f"{REALIZATIONS}/{REALIZATIONS}")
 
-    pane = page.locator('div[name="apitof"]')
+    pane = page.locator('div[name="simulation"]')
     expect(pane.get_by_label(cluster, exact=True)).to_be_visible()
-    fragmented = int(re.search(r"Fragmented: (\d+)", pane.inner_text()).group(1))
-    survived = int(re.search(r"Survived: (\d+)", pane.inner_text()).group(1))
+    expect(page.get_by_role("progressbar")).to_have_attribute("aria-valuenow", "100")
+    fragmented = int(pane.locator("dt:text-is('Fragmented') + dd").inner_text())
+    survived = int(pane.locator("dt:text-is('Survived') + dd").inner_text())
     assert fragmented + survived == REALIZATIONS
 
     body = page.locator("body").inner_text()
@@ -281,12 +282,12 @@ def test_cancel_preserves_partial_results_and_history(page, server, tmp_path):
     submit_experiment(queued, server, REALIZATIONS)
     expect(queued).to_have_url(re.compile(r"/analysis\?jobid="))
     queued_url = queued.url
-    expect(queued.locator('li[data-tab="queue"]')).to_have_attribute(
+    expect(queued.locator('li[data-tab="simulation"]')).to_have_attribute(
         "data-status", "processing"
     )
     queued.get_by_role("button", name="Cancel", exact=True).click()
     expect(queued.get_by_role("heading", name="Simulation cancelled")).to_be_visible()
-    expect(queued.locator('li[data-tab="queue"]')).to_have_attribute(
+    expect(queued.locator('li[data-tab="simulation"]')).to_have_attribute(
         "data-status", "cancelled"
     )
     queued.reload()
@@ -302,7 +303,7 @@ def test_cancel_preserves_partial_results_and_history(page, server, tmp_path):
     expect(page.get_by_role("heading", name="Finished — stopped early")).to_be_visible(
         timeout=RUN_TIMEOUT
     )
-    expect(page.locator('li[data-tab="apitof"]')).to_have_attribute(
+    expect(page.locator('li[data-tab="simulation"]')).to_have_attribute(
         "data-status", "cancelled"
     )
     expect(page.get_by_role("button", name="Cancel", exact=True)).to_be_hidden()
@@ -316,13 +317,13 @@ def test_cancel_preserves_partial_results_and_history(page, server, tmp_path):
         ).not_to_have_count(0, timeout=60_000)
     page.screenshot(path=str(tmp_path / "cancelled-results.png"), full_page=True)
     page.reload()
-    expect(page.locator('li[data-tab="apitof"]')).to_have_attribute(
+    expect(page.locator('li[data-tab="simulation"]')).to_have_attribute(
         "data-status", "cancelled"
     )
     expect(page.locator('a[href="#explorer"]')).to_be_visible()
     expect(page.get_by_role("link", name="Configuration", exact=True)).to_be_visible()
     expect(page.get_by_role("heading", name="Finished — stopped early")).to_be_visible()
-    page.locator('a[href="#apitof"]').click()
+    page.locator('a[href="#simulation"]').click()
     expect(page.locator("#status")).to_have_text("Simulation stopped early")
     completed = int(page.locator("#iterations").inner_text().split("/")[0])
     page.click('a[href="#pathways"]')
@@ -330,7 +331,7 @@ def test_cancel_preserves_partial_results_and_history(page, server, tmp_path):
     expect(page.get_by_role("tabpanel", name="Pathways")).to_contain_text(
         f"{completed:,} realisations"
     )
-    page.click('a[href="#apitof"]')
+    page.click('a[href="#simulation"]')
     page.get_by_role("button", name="Dismiss stopped early notice").click()
     expect(page.get_by_role("heading", name="Finished — stopped early")).to_be_hidden()
     expect(page.locator("#status")).to_be_visible()

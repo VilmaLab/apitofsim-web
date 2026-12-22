@@ -239,7 +239,7 @@ def test_history_owner_order_and_cancellation(client, history):
     response = client.post("/analysis/cancel?jobid=newest", data={"csrf_token": csrf})
     assert response.status_code == 200
     assert newest["status"] == "cancelled"
-    assert 'data-tab="queue" data-status="cancelled"' in response.text
+    assert 'data-tab="simulation" data-status="cancelled"' in response.text
     assert "No realizations completed" in response.text
     assert "jobid=newest" not in client.get("/jobs").text
     assert failed["status"] == "failed"
@@ -315,7 +315,7 @@ def test_retained_cancelled_results_reload_and_sse(client, history):
         ),
     ]:
         assert "Finished — stopped early" in response.text
-        assert 'data-tab="apitof" data-status="cancelled"' in response.text
+        assert 'data-tab="simulation" data-status="cancelled"' in response.text
         assert 'href="#explorer"' in response.text
         assert 'href="#pathways"' in response.text
         assert 'href="#spectrogram"' in response.text
@@ -495,11 +495,17 @@ def test_stopped_early_notice_and_heading(page, client, history, live_update):
         )
     )
     page.set_content(html.tostring(body, encoding="unicode"))
-    page.evaluate("window.location.hash = 'apitof'")
+    page.evaluate("window.location.hash = 'simulation'")
     page.add_script_tag(
         path=str(Path(__file__).resolve().parents[1] / "src/vms/static/index.js")
     )
     if live_update:
+        tabs = templates.env.get_template("analysis/tabs.html").render(
+            statuses={"queue": "done", "skimmer": "done", "apitof": "processing"}
+        )
+        page.locator('[sse-swap="tabs"]').evaluate(
+            "(el, tabs) => el.innerHTML = tabs", tabs
+        )
         expect(page.locator("#status")).to_have_text("Running simulation...")
         info.update(status="done", cancelled_stage="apitof")
         state = templates.env.get_template("analysis/state.html").render(info=info)

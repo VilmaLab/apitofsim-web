@@ -1,20 +1,14 @@
-<div class="p-8 text-center">
+<p class="text-lg">
     {% if queue %}
-        <p class="italic text-lg">
-            {{ queue }}
-        </p>
+        {{ queue }}
+    {% elif jobs_ahead is defined and jobs_ahead is not none %}
+        {% if jobs_ahead == 0 %}
+            You’re at the front of the queue.
+        {% else %}
+            {{ jobs_ahead }} {{ 'job' if jobs_ahead == 1 else 'jobs' }} ahead of you in the queue.
+        {% endif %}
     {% else %}
-        <div class="loader-queue my-6 mx-auto h-8"></div>
-        <p class="italic my-6 text-lg">
-            {% if jobs_ahead is defined and jobs_ahead is not none %}
-                {% if jobs_ahead == 0 %}
-                    You’re at the front of the queue.
-                {% else %}
-                    {{ jobs_ahead }} {{ 'job' if jobs_ahead == 1 else 'jobs' }} ahead of you in the queue.
-                {% endif %}
-            {% else %}
-                Your simulation is in the queue.
-            {% endif %}
-        </p>
+        <span x-text="latest > 0 ? 'Queue completed' : active ? 'Your simulation is in the queue.' : 'Queue ended'"></span>
     {% endif %}
-</div>
+</p>
+<div x-show="active && latest == 0" class="loader-queue my-6 mx-auto h-8"></div>

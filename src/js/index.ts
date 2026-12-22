@@ -187,6 +187,27 @@ AlpineModule.data('coordinateCloud', () => ({
     viewer.render();
   },
 }));
+AlpineModule.data('simulationProgress', () => ({
+  stage: 0,
+  latest: 0,
+  fraction: 0,
+  timer: 0,
+  percent() {
+    return this.latest < 2 ? this.latest * 10 : 20 + Math.floor(80 * this.fraction);
+  },
+  follow() {
+    clearTimeout(this.timer);
+    this.stage = this.latest;
+  },
+  peek(direction: number, active: boolean) {
+    clearTimeout(this.timer);
+    this.stage += direction;
+    if (active && this.stage < this.latest) {
+      this.timer = window.setTimeout(() => this.follow(), 5000);
+    }
+  },
+}));
+
 AlpineModule.data('resultFrame', () => ({
   observer: null as ResizeObserver | null,
   observe() {
