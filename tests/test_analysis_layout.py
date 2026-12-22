@@ -173,6 +173,7 @@ def test_simulation_progress_and_peeking(analysis_page, width, tmp_path):
     previous = page.get_by_role("button", name="Previous stage")
     following = page.get_by_role("button", name="Next stage")
     heading = page.locator('[name="simulation"] h1')
+    stage = page.locator('[name="simulation"] h1 + small')
     env = Environment(loader=FileSystemLoader(ROOT / "src/vms/templates"))
 
     def update(name, **context):
@@ -200,6 +201,10 @@ def test_simulation_progress_and_peeking(analysis_page, width, tmp_path):
     expect(previous).to_be_disabled()
     expect(following).to_be_disabled()
     bounds = bar.bounding_box()
+    assert (
+        page.get_by_text("0%", exact=True).bounding_box()["y"]
+        >= bounds["y"] + bounds["height"]
+    )
     advance("done", "processing", "pending")
     expect(bar).to_have_attribute("aria-valuenow", "10")
     expect(heading).to_have_text("Skimmer")
@@ -207,10 +212,12 @@ def test_simulation_progress_and_peeking(analysis_page, width, tmp_path):
     advance("done", "done", "processing")
     counts(2)
     expect(heading).to_have_text("APi-ToF MS")
+    expect(stage).to_have_text("3/3")
     expect(bar).to_have_attribute("aria-valuenow", "20")
     labels = page.locator('[name="simulation"] dt')
     expect(labels.first).to_be_visible()
     positions = [label.bounding_box() for label in labels.all()]
+    assert len({pos["y"] for pos in positions}) == (1 if width >= 768 else 3)
     assert positions[1]["y"] == positions[2]["y"]
     assert positions[1]["x"] < positions[2]["x"]
     counts(5000)
@@ -220,6 +227,7 @@ def test_simulation_progress_and_peeking(analysis_page, width, tmp_path):
     page.screenshot(path=tmp_path / f"simulation-{width}.png")
     previous.click()
     expect(heading).to_have_text("Skimmer")
+    expect(stage).to_have_text("2/3")
     expect(bar).to_have_attribute("aria-valuenow", "60")
     assert bar.bounding_box() == bounds
     page.clock.fast_forward(5100)
@@ -236,6 +244,7 @@ def test_simulation_progress_and_peeking(analysis_page, width, tmp_path):
     previous.click()
     page.clock.fast_forward(5100)
     expect(heading).to_have_text("Queue")
+    expect(stage).to_have_text("1/3")
     following.click()
     expect(heading).to_have_text("Skimmer")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
