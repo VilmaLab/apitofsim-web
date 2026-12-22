@@ -1,7 +1,7 @@
 <div x-show="current_tab == 'simulation'" name="simulation" role="tabpanel" aria-label="Simulation"
      class="rounded-lg bg-gray-50 p-4 sm:p-8 text-center"
      x-data="{ active: false }" x-effect="active = job_status == 'pending' || job_status == 'running'">
-    {% if cluster_label %}<p class="mb-4 text-xl font-semibold">{{ render_cluster(cluster_label) }}</p>{% endif %}
+    {% if cluster_label %}<p class="mb-6 sm:mb-8 text-xl font-semibold">{{ render_cluster(cluster_label) }}</p>{% endif %}
     <div class="mx-auto max-w-xl">
         <div class="grid grid-cols-[auto_1fr_auto] items-center">
             {% for direction, label in [(-1, 'Previous'), (1, 'Next')] %}
