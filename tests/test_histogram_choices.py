@@ -51,6 +51,20 @@ def test_reduced_histogram_choices(histograms, dos_table):
     assert get_default_histogram_precision() == "10,30"
 
 
+def test_two_widths_with_multiple_configurations(histograms):
+    add_histogram(histograms, "cluster_dos", 1, 1)
+    add_histogram(histograms, "cluster_dos", 2, 4)
+    add_histogram(histograms, "products_dos", 3, 4)
+    add_histogram(histograms, "k_rate", 4, 4)
+    add_histogram(histograms, "k_rate", 5, 1)
+    add_histogram(histograms, "k_rate", 6, 16)
+    assert get_histogram_precision_choices() == [
+        ("1,5", "fine (slow) [bin width = 1.0 K]"),
+        ("2,4", "coarse (fast) [bin width = 4.0 K]"),
+        ("3,4", "coarse (fast) [bin width = 4.0 K]"),
+    ]
+
+
 def test_full_histogram_choices(histograms):
     for histogram_id, width in [(1, 30), (2, 10), (3, 20)]:
         add_histogram(histograms, "cluster_dos", histogram_id, width)
@@ -61,6 +75,18 @@ def test_full_histogram_choices(histograms):
         ("1,4", "coarse (fast) [bin width = 30.0 K]"),
     ]
     assert get_default_histogram_precision() == "3,6"
+
+
+def test_four_histogram_widths(histograms):
+    for histogram_id, width in enumerate([0.5, 1, 2, 4], start=1):
+        add_histogram(histograms, "cluster_dos", histogram_id, width)
+        add_histogram(histograms, "k_rate", histogram_id + 4, width)
+    assert get_histogram_precision_choices() == [
+        ("1,5", "superfine (slow) [bin width = 0.5 K]"),
+        ("2,6", "fine [bin width = 1.0 K]"),
+        ("3,7", "medium [bin width = 2.0 K]"),
+        ("4,8", "coarse (fast) [bin width = 4.0 K]"),
+    ]
 
 
 def test_mismatched_histogram_sets_pair_by_width(histograms):
