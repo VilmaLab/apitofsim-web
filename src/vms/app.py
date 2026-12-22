@@ -180,17 +180,21 @@ def pathway_spectrogram(clusters, peaks=None):
         peaks = pd.DataFrame(
             columns=["product_id", "atomic_mass", "intensity"], dtype=float
         )
-    return spectrogram_json(
-        build_spectrogram(
-            peaks,
-            labels="hover",
-            marker_toggle=not planning,
-            structures=structures,
-            # Keep the heaviest peak inside the Bokeh hit area.
-            max_mass=max_mass * 1.05,
-            scale=None if planning else "sum",
-        )
+    plot = build_spectrogram(
+        peaks,
+        labels="hover",
+        marker_toggle=not planning,
+        structures=structures,
+        # Keep the heaviest peak inside the Bokeh hit area.
+        max_mass=max_mass * 1.05,
+        scale=None if planning else "sum",
     )
+    if planning:
+        # Preview peaks show possible products without a quantitative intensity scale.
+        plot.yaxis.ticker = []
+        plot.yaxis.axis_line_color = None
+        plot.ygrid.visible = False
+    return spectrogram_json(plot)
 
 
 async def pathways_fragment(request):
@@ -364,7 +368,7 @@ def pathways_context(form, cluster_id, *, submitted=False, details=True):
             id: dict(
                 clusterId=id,
                 mass=c["atomic_mass"],
-                intensity=1,
+                intensity=0.5,
                 text=display_text(c["display"]),
             )
             for id, c in clusters.items()

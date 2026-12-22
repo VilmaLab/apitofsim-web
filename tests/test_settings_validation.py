@@ -192,6 +192,7 @@ def test_recorded_pathways(cluster_db, page):
         const plot = Bokeh.index.roots[0].model;
         return [plot.sizing_mode, plot.height, plot.x_range.end, plot.y_range.end];
     }""") == ["stretch_width", 300, 52.5, 1]
+    assert page.evaluate("Bokeh.index.roots[0].model.left[0].axis_line_color !== null")
     intensity = dict(zip(peaks["cluster_id"], peaks["intensity"], strict=True))
     assert intensity[3] > 0
     assert intensity[1] == pytest.approx(3 * intensity[3])
@@ -540,13 +541,18 @@ def test_grouped_pathway_variants_keep_separate_form_records(page, form, cluster
     expect(page.locator("api-spectrogram .bk-Canvas")).to_be_visible()
     page.evaluate("window.initialPlot = Bokeh.index.roots[0]")
 
+    assert page.evaluate("""() => {
+        const axis = initialPlot.model.left[0];
+        return [axis.axis_label, axis.axis_line_color, axis.ticker.ticks];
+    }""") == ["Intensity", None, []]
+
     def expect_preview(ids):
         page.wait_for_function(
             """ids => {
             const peaks = Bokeh.documents[0].get_model_by_name('spectrogram_peaks').data;
             return initialPlot === Bokeh.index.roots[0] &&
                 peaks.cluster_id.slice().sort().join() === ids.join() &&
-                peaks.intensity.every(value => value === 1);
+                peaks.intensity.every(value => value === 0.5);
         }""",
             arg=ids,
             timeout=5000,
@@ -583,7 +589,7 @@ def test_grouped_pathway_variants_keep_separate_form_records(page, form, cluster
     canvas = plot.locator(".bk-Canvas")
     point = page.evaluate("""() => ({
         x: initialPlot.frame.x_scale.compute(10),
-        y: initialPlot.frame.y_scale.compute(0.5)
+        y: initialPlot.frame.y_scale.compute(0.25)
     })""")
     canvas.hover(position=point)
     expect(plot).to_have_attribute("active-cluster", "3")
