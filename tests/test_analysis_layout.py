@@ -22,6 +22,7 @@ def analysis_page(page):
         url_for=lambda name, path: f"/static{path}",
         completed=True,
         jobid="layout-test",
+        cluster_label="H₂SO₄ · NH₃",
         job_status="done",
         info={"status": "done", "result": {}},
         statuses=dict.fromkeys(("queue", "skimmer", "apitof"), "done"),
