@@ -25,6 +25,7 @@ export default (bounds, variantNames) => ({
     init() {
         this.$nextTick(() => {
             this.selected = this.$refs.field.value;
+            this.sortRows('name');
             this.enhanced = true;
         });
     },
