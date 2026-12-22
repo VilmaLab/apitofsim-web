@@ -103,8 +103,10 @@
             </div>
         </div>
     </div>
-    <button type="button" hidden :hidden="showDiagram" class="mx-auto block rounded px-2 py-1 text-xs text-blue-700 hover:underline"
-            x-ref="showDiagram" @click="showDiagram = true; $nextTick(() => requestAnimationFrame(() => $refs.hideDiagram.focus()))">Show diagram</button>
+    <template x-teleport="#cluster-title-{{ cluster_id }}">
+        <button type="button" hidden :hidden="showDiagram" class="shrink-0 rounded py-1 text-xs text-blue-700 hover:underline"
+                x-ref="showDiagram" @click="showDiagram = true; $nextTick(() => requestAnimationFrame(() => $refs.hideDiagram.focus()))">Show diagram</button>
+    </template>
     <script type="application/json" x-ref="availableModes">{{ modes|tojson }}</script>
 </td></tr>
 {% for basis in bases %}

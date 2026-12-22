@@ -2,10 +2,12 @@
 
 {% macro cluster_details(cluster) %}
     <div class="min-w-0" x-show="current_cluster == {{ cluster.id }}">
-        <h3 class="mb-2 text-lg font-medium" hx-get="/fragments/cluster-structure/{{ cluster.id }}" hx-trigger="intersect once"
-            hx-target="#structure-{{ cluster.id }}" hx-swap="outerHTML">
-            {{ cluster_label(cluster.display) if cluster.display.constituents else cluster.formula or 'Cluster' }}
-        </h3>
+        <div id="cluster-title-{{ cluster.id }}" class="mb-2 flex items-start justify-between gap-2">
+            <h3 class="min-w-0 text-lg font-medium" hx-get="/fragments/cluster-structure/{{ cluster.id }}" hx-trigger="intersect once"
+                hx-target="#structure-{{ cluster.id }}" hx-swap="outerHTML">
+                {{ cluster_label(cluster.display) if cluster.display.constituents else cluster.formula or 'Cluster' }}
+            </h3>
+        </div>
         <table class="w-full table-fixed text-left text-sm [&_td]:align-top [&_td]:break-words">
             <tbody id="structure-{{ cluster.id }}"></tbody>
             <tbody>
