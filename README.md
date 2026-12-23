@@ -1,6 +1,6 @@
 # APi-ToF Web demo
 
-🤖 LLM generated
+🤖 This README contains LLM generated text 🤖
 
 This is a web demo of a simulation of a APi-ToF mass spectrometer
 
